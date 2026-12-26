@@ -201,6 +201,6 @@ export function createApp({ enableStatic = true } = {}) {
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const { server } = createApp();
   const port = Number(process.env.PORT || 3001);
-  const host = process.env.HOST || '127.0.0.1';
+  const host = process.env.HOST || '0.0.0.0';
   server.listen(port, host, () => console.log(`ZZUE Activity Server listening on ${host}:${port} (Socket.IO path /socket.io)`));
 }
