@@ -68,16 +68,33 @@ async function authenticateJoin(socket, payload) {
 export function createApp({ enableStatic = true } = {}) {
   const app = express();
   const server = http.createServer(app);
+  // Discord's proxy forwards /.proxy/socket.io to this server. Rewrite it
+  // to Socket.IO's canonical /socket.io path before Engine.IO sees the
+  // request, so the Activity works with or without the proxy prefix.
+  server.prependListener('request', (req, _res, next) => {
+    if (typeof req.url === 'string' && req.url.startsWith('/.proxy/socket.io')) {
+      req.url = req.url.replace('/.proxy/socket.io', '/socket.io');
+    }
+    if (typeof next === 'function') next();
+  });
   const io = new SocketIOServer(server, {
     cors: { origin: '*', methods: ['GET', 'POST'] },
     transports: ['websocket', 'polling'],
-    // Keep one canonical URL. Proxies should forward /.proxy/socket.io to /socket.io.
+    // Canonical Socket.IO path; /.proxy/socket.io is rewritten above.
     path: '/socket.io',
   });
   const rooms = new RoomManager(io);
 
   app.use(cors());
   app.use(express.json({ limit: '32kb' }));
+  // Log API traffic (method + path + status only, never bodies/tokens) so
+  // Activity launch failures inside Discord are diagnosable from Render logs.
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/.proxy/api/')) {
+      res.on('finish', () => console.log(`[ZZUE Activity] ${req.method} ${req.path} -> ${res.statusCode}`));
+    }
+    next();
+  });
   app.get(['/api/health', '/.proxy/api/health'], (_req, res) => res.json({
     ok: true,
     bot: 'ZZUE',
@@ -100,6 +117,7 @@ export function createApp({ enableStatic = true } = {}) {
         body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: 'authorization_code', code }),
       });
       const data = await response.json();
+      console.log(`[ZZUE Activity] token exchange via ${req.path} -> Discord ${response.status}`);
       if (!response.ok || typeof data.access_token !== 'string') return res.status(response.status || 400).json({ error: 'Discord token exchange failed' });
       return res.json({ access_token: data.access_token });
     } catch (error) {

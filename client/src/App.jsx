@@ -232,7 +232,7 @@ export default function App() {
           <h2>تعذّر تشغيل ZZUE Activity</h2>
           <p style={{ color: '#fca5a5', fontSize: 13.5, lineHeight: 1.6 }}>{bootError}</p>
           <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-            تأكد من ضبط DISCORD_CLIENT_ID و DISCORD_CLIENT_SECRET الخاصين ببوت ZZUE في ملف .env.
+            إعدادات الخادم مضبوطة من جهة الاستضافة. إذا تكرّر الخطأ، أعد فتح الـ Activity من القناة الصوتية، ثم أرسل لقطة من هذه الرسالة.
           </p>
         </div>
       </div>
