@@ -1,0 +1,733 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { io } from 'socket.io-client';
+import {
+  Palette,
+  Brain,
+  CircleDot,
+  UserSearch,
+  Hash,
+  Zap,
+  Crown,
+  Users,
+  Volume2,
+  VolumeX,
+  Globe,
+  ArrowRight,
+  ArrowLeft,
+  Play,
+  Copy,
+  Check,
+  Bot,
+  Trophy,
+  Send,
+  Sparkles,
+  CheckCircle2,
+} from 'lucide-react';
+import { initDiscordSession, getSocketPath } from './lib/discord.js';
+import { TEXT } from './lib/i18n.js';
+import { sfx } from './lib/sound.js';
+
+import DrawGuessGame from './games/DrawGuessGame.jsx';
+import TriviaClashGame from './games/TriviaClashGame.jsx';
+import ConnectFourGame from './games/ConnectFourGame.jsx';
+import ImpostorWordGame from './games/ImpostorWordGame.jsx';
+import TicTacToeGame from './games/TicTacToeGame.jsx';
+import ReactionArenaGame from './games/ReactionArenaGame.jsx';
+
+const GAME_ICONS = {
+  'draw-guess': Palette,
+  'trivia-clash': Brain,
+  'connect-four': CircleDot,
+  'impostor-word': UserSearch,
+  'tic-tac-toe': Hash,
+  'reaction-arena': Zap,
+};
+
+const REACTIONS = ['🔥', '😂', '👏', '😮', '🎯', '👑', '⚡', '❤️'];
+
+export default function App() {
+  const [lang, setLang] = useState('ar');
+  const [muted, setMuted] = useState(false);
+  const [session, setSession] = useState(null);
+  const [bootError, setBootError] = useState(null);
+  const [room, setRoom] = useState(null);
+  const [category, setCategory] = useState('all');
+  const [chatText, setChatText] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [startError, setStartError] = useState('');
+  const [connectionError, setConnectionError] = useState('');
+  const [serverUserId, setServerUserId] = useState(null);
+  const [floatingReactions, setFloatingReactions] = useState([]);
+  const [nowMs, setNowMs] = useState(Date.now());
+
+  // Join modal state (browser preview only)
+  const [joinName, setJoinName] = useState('');
+  const [joinRoom, setJoinRoom] = useState('ZZUE-LOBBY');
+
+  const socketRef = useRef(null);
+  const chatEndRef = useRef(null);
+
+  const t = TEXT[lang];
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  useEffect(() => {
+    const interval = setInterval(() => setNowMs(Date.now()), 300);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    initDiscordSession()
+      .then((s) => {
+        if (!mounted) return;
+        setSession(s);
+        setJoinRoom(s.roomId || 'ZZUE-LOBBY');
+        if (!s.needsNamePrompt) {
+          connectSocket(s.roomId, s.user, s);
+        }
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        setBootError(err.message || 'Failed to initialize Discord Activity');
+      });
+
+    return () => {
+      mounted = false;
+      if (socketRef.current) socketRef.current.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [room?.chat?.length]);
+
+  const connectSocket = (roomId, user, authSession = session) => {
+    if (socketRef.current) socketRef.current.disconnect();
+    setRoom(null);
+    setConnectionError('');
+
+    const socket = io(window.location.origin, {
+      path: getSocketPath(),
+      transports: ['websocket', 'polling'],
+      addTrailingSlash: false,
+    });
+    socketRef.current = socket;
+
+    socket.on('connect', () => {
+      const joinPayload = { roomId };
+      if (authSession?.accessToken) joinPayload.accessToken = authSession.accessToken;
+      if (authSession?.mode === 'browser') joinPayload.user = user;
+      socket.emit('room:join', joinPayload, (ack) => {
+        if (!ack?.ok) {
+          setConnectionError(ack?.error || (lang === 'ar' ? 'تعذّر دخول الغرفة.' : 'Unable to join the room.'));
+          socket.disconnect();
+          return;
+        }
+        setServerUserId(ack.userId || null);
+      });
+    });
+
+    socket.on('connect_error', (error) => {
+      setConnectionError(error?.message || (lang === 'ar' ? 'تعذّر الاتصال بالخادم.' : 'Could not connect to the server.'));
+    });
+
+    socket.on('disconnect', (reason) => {
+      if (reason !== 'io client disconnect') {
+        setConnectionError(lang === 'ar' ? 'انقطع الاتصال بالخادم.' : 'Disconnected from the server.');
+      }
+    });
+
+    socket.on('room:state', (nextState) => {
+      setRoom(nextState);
+      setStartError('');
+      const current = nextState.players?.find((p) => p.id === (serverUserId || authSession?.user?.id));
+      if (current) {
+        setServerUserId(current.id);
+        setSession((previous) => previous ? {
+          ...previous,
+          user: { id: current.id, name: current.name, avatar: current.avatar || null },
+        } : previous);
+      }
+      setConnectionError('');
+    });
+
+    socket.on('room:reaction', (r) => {
+      setFloatingReactions((prev) => [...prev.slice(-4), r]);
+      setTimeout(() => {
+        setFloatingReactions((prev) => prev.filter((x) => x.id !== r.id));
+      }, 2800);
+    });
+  };
+
+  const handleJoinSubmit = (e) => {
+    e.preventDefault();
+    const cleanName = joinName.trim() || (lang === 'ar' ? 'لاعب ZZUE' : 'ZZUE Player');
+    const cleanRoom = joinRoom.trim() || 'ZZUE-LOBBY';
+    sessionStorage.setItem('zzue_player_name', cleanName);
+    const updated = {
+      ...session,
+      roomId: cleanRoom,
+      needsNamePrompt: false,
+      user: { ...session.user, name: cleanName },
+    };
+    setSession(updated);
+    connectSocket(cleanRoom, updated.user, updated);
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    sfx.muted = next;
+  };
+
+  const copyInviteLink = () => {
+    const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(room?.roomId || 'ZZUE-LOBBY')}`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  const myId = serverUserId || session?.user?.id;
+  const isHost = room?.hostId === myId;
+  const me = room?.players?.find((p) => p.id === myId);
+  const selectedGame = room?.catalog?.find((g) => g.id === room.selectedGameId);
+
+  const filteredCatalog = useMemo(() => {
+    if (!room?.catalog) return [];
+    if (category === 'all') return room.catalog;
+    return room.catalog.filter((g) => g.category === category);
+  }, [room?.catalog, category]);
+
+  const timeLeft = useMemo(() => {
+    const endsAt = room?.gameState?.endsAt;
+    if (!endsAt) return 0;
+    return Math.max(0, Math.ceil((endsAt - nowMs) / 1000));
+  }, [room?.gameState?.endsAt, nowMs]);
+
+  const handleSendChat = (e) => {
+    e.preventDefault();
+    if (!chatText.trim() || !socketRef.current) return;
+    socketRef.current.emit('room:chat', { text: chatText });
+    setChatText('');
+  };
+
+  const handleStartGame = () => {
+    sfx.click();
+    socketRef.current?.emit('room:start_game', {}, (res) => {
+      if (res?.errorAr || res?.errorEn) {
+        setStartError(lang === 'ar' ? res.errorAr : res.errorEn);
+      }
+    });
+  };
+
+  if (bootError) {
+    return (
+      <div className="modal-backdrop">
+        <div className="modal-card" style={{ textAlign: 'center' }}>
+          <div className="brand-logo" style={{ margin: '0 auto', width: 52, height: 52, fontSize: 20 }}>Z</div>
+          <h2>تعذّر تشغيل ZZUE Activity</h2>
+          <p style={{ color: '#fca5a5', fontSize: 13.5, lineHeight: 1.6 }}>{bootError}</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+            تأكد من ضبط DISCORD_CLIENT_ID و DISCORD_CLIENT_SECRET الخاصين ببوت ZZUE في ملف .env.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      {/* Browser Preview Name Prompt */}
+      {session?.needsNamePrompt && (
+        <div className="modal-backdrop">
+          <form className="modal-card" onSubmit={handleJoinSubmit}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className="brand-logo" style={{ width: 46, height: 46, fontSize: 18 }}>ZZ</div>
+              <div>
+                <h2 style={{ fontSize: 20 }}>{t.joinModalTitle}</h2>
+                <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{t.joinModalSub}</p>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>{t.yourName}</label>
+              <input
+                className="input"
+                autoFocus
+                required
+                maxLength={24}
+                value={joinName}
+                onChange={(e) => setJoinName(e.target.value)}
+                placeholder={lang === 'ar' ? 'مثال: فيصل' : 'e.g. Faisal'}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>{t.roomInput}</label>
+              <input
+                className="input"
+                maxLength={32}
+                value={joinRoom}
+                onChange={(e) => setJoinRoom(e.target.value)}
+              />
+            </div>
+
+            <button className="btn btn-primary" type="submit" style={{ width: '100%', padding: 13 }}>
+              <Play size={16} /> {t.enterLobby}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Top Navigation Bar */}
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-logo">ZZ</div>
+          <div>
+            <div className="brand-title">ZZUE Party</div>
+            <div className="brand-sub">{t.brandSub}</div>
+          </div>
+        </div>
+
+        <div className="topbar-meta">
+          <span className={`pill ${session?.mode === 'discord' ? 'pill-live' : 'pill-preview'}`}>
+            <Sparkles size={13} />
+            {session?.mode === 'discord' ? t.discordLive : t.browserPreview}
+          </span>
+
+          {room && (
+            <span className="pill">
+              <Users size={13} />
+              {room.players.length} {t.playersLabel}
+            </span>
+          )}
+
+          {session?.mode === 'browser' && room && (
+            <button className="pill" onClick={copyInviteLink} title={t.copyInvite}>
+              {copied ? <Check size={13} color="#57f287" /> : <Copy size={13} />}
+              {copied ? t.copied : `${t.roomCode}: ${room.roomId}`}
+            </button>
+          )}
+
+          <button
+            className="icon-btn"
+            onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
+            title="Switch Language"
+          >
+            <Globe size={17} />
+          </button>
+
+          <button className="icon-btn" onClick={toggleMute} title="Toggle Sound">
+            {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+          </button>
+        </div>
+      </header>
+
+      {connectionError && (
+        <div role="alert" style={{ margin: '12px 18px 0', padding: '10px 14px', borderRadius: 10, background: 'rgba(237,66,69,0.16)', color: '#fca5a5', fontSize: 13 }}>
+          {connectionError}
+        </div>
+      )}
+
+      {/* Main Content + Sidebar */}
+      <div className="workspace">
+        <main className="stage">
+          {!room ? (
+            <div className="panel" style={{ textAlign: 'center', margin: 'auto', padding: 36 }}>
+              <h3>{lang === 'ar' ? 'جارٍ الاتصال بغرفة ZZUE...' : 'Connecting to ZZUE Lobby...'}</h3>
+            </div>
+          ) : room.phase === 'lobby' ? (
+            <>
+              <div className="hero-banner">
+                <div>
+                  <h1>{t.lobbyTitle}</h1>
+                  <p>{t.lobbySubtitle}</p>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    className={`btn ${me?.ready ? 'btn-success' : 'btn-ghost'}`}
+                    onClick={() => {
+                      sfx.click();
+                      socketRef.current?.emit('room:toggle_ready');
+                    }}
+                  >
+                    <CheckCircle2 size={16} />
+                    {me?.ready ? t.ready : t.notReady}
+                  </button>
+                  {isHost && (
+                    <button
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        sfx.click();
+                        socketRef.current?.emit('room:add_bot');
+                      }}
+                    >
+                      <Bot size={16} /> {t.addBot}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Organized Category Tabs */}
+              <div className="tabs-row">
+                {[
+                  { id: 'all', label: `${t.catAll} (${room.catalog.length})` },
+                  { id: 'party', label: t.catParty },
+                  { id: 'strategy', label: t.catStrategy },
+                  { id: 'speed', label: t.catSpeed },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    className={`tab-btn ${category === tab.id ? 'active' : ''}`}
+                    onClick={() => {
+                      sfx.click();
+                      setCategory(tab.id);
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Games Cards Grid */}
+              <div className="games-grid">
+                {filteredCatalog.map((game) => {
+                  const Icon = GAME_ICONS[game.id] || Sparkles;
+                  return (
+                    <div
+                      key={game.id}
+                      className="game-card"
+                      style={{ '--card-accent': game.accent }}
+                    >
+                      <div className="game-card-top">
+                        <div className="game-icon-box" style={{ background: game.accent }}>
+                          <Icon size={24} />
+                        </div>
+                        <span className="game-badge">
+                          {lang === 'ar' ? game.badgeAr : game.badgeEn}
+                        </span>
+                      </div>
+
+                      <h3>{lang === 'ar' ? game.titleAr : game.titleEn}</h3>
+                      <p>{lang === 'ar' ? game.descAr : game.descEn}</p>
+
+                      <div className="game-meta">
+                        <span>
+                          <Users size={13} style={{ verticalAlign: -2, marginInlineEnd: 4 }} />
+                          {game.minPlayers}-{game.maxPlayers} {t.playersLabel}
+                        </span>
+                        <span>⏱ {lang === 'ar' ? game.durationAr : game.durationEn}</span>
+                      </div>
+
+                      <button
+                        className="btn btn-primary"
+                        disabled={!isHost}
+                        onClick={() => {
+                          sfx.click();
+                          socketRef.current?.emit('room:select_game', { gameId: game.id });
+                        }}
+                      >
+                        <Play size={15} />
+                        {isHost ? t.selectGame : t.onlyHostSelect}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : room.phase === 'setup' && selectedGame ? (
+            <div className="panel" style={{ maxWidth: 760, width: '100%', margin: '0 auto' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, flexWrap: 'wrap', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div className="game-icon-box" style={{ background: selectedGame.accent }}>
+                    {React.createElement(GAME_ICONS[selectedGame.id] || Sparkles, { size: 24 })}
+                  </div>
+                  <div>
+                    <h2 style={{ fontSize: 22 }}>{lang === 'ar' ? selectedGame.titleAr : selectedGame.titleEn}</h2>
+                    <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                      {lang === 'ar' ? selectedGame.descAr : selectedGame.descEn}
+                    </p>
+                  </div>
+                </div>
+                {isHost && (
+                  <button className="btn btn-ghost btn-sm" onClick={() => socketRef.current?.emit('room:back_to_lobby')}>
+                    {lang === 'ar' ? <ArrowRight size={15} /> : <ArrowLeft size={15} />}
+                    {t.backToLobby}
+                  </button>
+                )}
+              </div>
+
+              <div className="setup-grid">
+                {['trivia-clash', 'draw-guess', 'impostor-word', 'reaction-arena'].includes(selectedGame.id) && (
+                  <div className="setting-box">
+                    <label>{t.rounds}</label>
+                    <div className="chip-group">
+                      {[3, 5, 6, 8].map((n) => (
+                        <button
+                          key={n}
+                          className={`chip ${Number(room.settings.rounds) === n ? 'active' : ''}`}
+                          disabled={!isHost}
+                          onClick={() => socketRef.current?.emit('room:update_settings', { rounds: n })}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedGame.id === 'draw-guess' && (
+                  <div className="setting-box">
+                    <label>{t.drawTime}</label>
+                    <div className="chip-group">
+                      {[45, 65, 80].map((s) => (
+                        <button
+                          key={s}
+                          className={`chip ${Number(room.settings.drawTime) === s ? 'active' : ''}`}
+                          disabled={!isHost}
+                          onClick={() => socketRef.current?.emit('room:update_settings', { drawTime: s })}
+                        >
+                          {s}s
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedGame.id === 'tic-tac-toe' && (
+                  <div className="setting-box">
+                    <label>{t.gridSize}</label>
+                    <div className="chip-group">
+                      {[3, 4].map((sz) => (
+                        <button
+                          key={sz}
+                          className={`chip ${Number(room.settings.gridSize) === sz ? 'active' : ''}`}
+                          disabled={!isHost}
+                          onClick={() => socketRef.current?.emit('room:update_settings', { gridSize: sz })}
+                        >
+                          {sz}×{sz}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="setting-box">
+                  <label>{lang === 'ar' ? 'عدد اللاعبين المطلوب' : 'Required Players'}</label>
+                  <div style={{ fontSize: 15, fontWeight: 800 }}>
+                    {room.players.length} / {selectedGame.minPlayers}-{selectedGame.maxPlayers} {t.playersLabel}
+                  </div>
+                  {isHost && (
+                    <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                      <button className="btn btn-ghost btn-sm" onClick={() => socketRef.current?.emit('room:add_bot')}>
+                        <Bot size={14} /> {t.addBot}
+                      </button>
+                      {room.players.some((p) => p.isBot) && (
+                        <button className="btn btn-danger btn-sm" onClick={() => socketRef.current?.emit('room:remove_bots')}>
+                          {t.removeBots}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {startError && (
+                <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(237,66,69,0.16)', color: '#fca5a5', fontSize: 13, marginBottom: 14 }}>
+                  {startError}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                {isHost ? (
+                  <button className="btn btn-success" style={{ padding: '12px 26px', fontSize: 15 }} onClick={handleStartGame}>
+                    <Play size={17} /> {t.startGame}
+                  </button>
+                ) : (
+                  <span className="pill">{t.waitingHostStart}</span>
+                )}
+              </div>
+            </div>
+          ) : room.phase === 'playing' && room.gameState ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <h2 style={{ fontSize: 18, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {selectedGame && React.createElement(GAME_ICONS[selectedGame.id] || Sparkles, { size: 20, color: selectedGame.accent })}
+                  {selectedGame ? (lang === 'ar' ? selectedGame.titleAr : selectedGame.titleEn) : ''}
+                </h2>
+                {isHost && (
+                  <button className="btn btn-ghost btn-sm" onClick={() => socketRef.current?.emit('room:back_to_lobby')}>
+                    {lang === 'ar' ? <ArrowRight size={14} /> : <ArrowLeft size={14} />}
+                    {t.backToLobby}
+                  </button>
+                )}
+              </div>
+
+              {room.gameState.type === 'draw-guess' && (
+                <DrawGuessGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+              )}
+              {room.gameState.type === 'trivia-clash' && (
+                <TriviaClashGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+              )}
+              {room.gameState.type === 'connect-four' && (
+                <ConnectFourGame socket={socketRef.current} room={room} myId={myId} lang={lang} t={t} />
+              )}
+              {room.gameState.type === 'impostor-word' && (
+                <ImpostorWordGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+              )}
+              {room.gameState.type === 'tic-tac-toe' && (
+                <TicTacToeGame socket={socketRef.current} room={room} myId={myId} t={t} />
+              )}
+              {room.gameState.type === 'reaction-arena' && (
+                <ReactionArenaGame socket={socketRef.current} room={room} myId={myId} lang={lang} />
+              )}
+            </div>
+          ) : room.phase === 'results' && room.lastResults ? (
+            <div className="panel" style={{ maxWidth: 680, width: '100%', margin: '0 auto', textAlign: 'center' }}>
+              <Trophy size={48} color="#fbbf24" style={{ marginBottom: 10 }} />
+              <h2 style={{ fontSize: 24, marginBottom: 18 }}>{t.resultsTitle}</h2>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 22 }}>
+                {room.lastResults.ranking.map((p, idx) => (
+                  <div
+                    key={p.id}
+                    className="player-row"
+                    style={{
+                      padding: '12px 16px',
+                      background: idx === 0 ? 'rgba(245,158,11,0.16)' : 'var(--bg-surface)',
+                      borderColor: idx === 0 ? 'rgba(245,158,11,0.45)' : 'var(--border)',
+                    }}
+                  >
+                    <span style={{ width: 28, fontSize: 18, fontWeight: 900 }}>
+                      {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
+                    </span>
+                    <div className="avatar" style={{ background: p.color }}>
+                      {p.avatar ? <img src={p.avatar} alt={p.name} /> : p.name.slice(0, 1).toUpperCase()}
+                    </div>
+                    <div style={{ flex: 1, textAlign: 'start', fontWeight: 800 }}>{p.name}</div>
+                    <div style={{ textAlign: 'end' }}>
+                      <div style={{ fontWeight: 900, color: '#57f287' }}>+{p.matchScore} {t.matchPts}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t.totalPts}: {p.totalScore}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {isHost && (
+                <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+                  <button className="btn btn-success" onClick={handleStartGame}>
+                    <Play size={16} /> {t.playAgain}
+                  </button>
+                  <button className="btn btn-ghost" onClick={() => socketRef.current?.emit('room:back_to_lobby')}>
+                    {t.chooseAnother}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </main>
+
+        {/* Right/End Sidebar: Players Leaderboard + Quick Chat */}
+        <aside className="sidebar">
+          <div className="side-section">
+            <div className="side-header">
+              <span>{t.playersPanel}</span>
+              <span>{room?.players?.length || 0}</span>
+            </div>
+            <div className="players-list">
+              {(room?.players || [])
+                .slice()
+                .sort((a, b) => b.score - a.score)
+                .map((p) => (
+                  <div key={p.id} className={`player-row ${p.id === myId ? 'me' : ''}`}>
+                    <div className="avatar" style={{ background: p.color }}>
+                      {p.avatar ? <img src={p.avatar} alt={p.name} /> : p.name.slice(0, 1).toUpperCase()}
+                    </div>
+                    <div className="player-info">
+                      <div className="player-name">
+                        <span>{p.name}</span>
+                        {p.id === room.hostId && (
+                          <span className="mini-tag host">
+                            <Crown size={10} style={{ verticalAlign: -1 }} /> {t.hostBadge}
+                          </span>
+                        )}
+                        {p.isBot && <span className="mini-tag bot">{t.botBadge}</span>}
+                        {p.id === myId && <span className="mini-tag">{t.youBadge}</span>}
+                      </div>
+                    </div>
+                    <span className="player-score">{p.score}</span>
+                  </div>
+                ))}
+            </div>
+          </div>
+
+          <div className="chat-wrap">
+            <div className="side-header" style={{ marginBottom: 8 }}>
+              <span>{t.chatPanel}</span>
+            </div>
+
+            <div className="reactions-bar">
+              {REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  className="reaction-btn"
+                  onClick={() => socketRef.current?.emit('room:reaction', { emoji })}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+
+            <div className="chat-messages">
+              {(room?.chat || []).map((m) => (
+                <div
+                  key={m.id}
+                  className={`chat-msg ${m.system ? 'system' : ''} ${m.correctGuess ? 'correct' : ''}`}
+                >
+                  {m.system ? (
+                    <span>{lang === 'ar' ? m.textAr : m.textEn}</span>
+                  ) : (
+                    <>
+                      <strong style={{ color: m.senderColor || '#a5b4fc', marginInlineEnd: 6 }}>
+                        {m.senderName}:
+                      </strong>
+                      <span>{m.text}</span>
+                    </>
+                  )}
+                </div>
+              ))}
+              <div ref={chatEndRef} />
+            </div>
+
+            <form className="chat-form" onSubmit={handleSendChat}>
+              <input
+                className="input"
+                value={chatText}
+                onChange={(e) => setChatText(e.target.value)}
+                placeholder={t.chatPlaceholder}
+                maxLength={140}
+              />
+              <button className="btn btn-primary btn-sm" type="submit" aria-label={t.send}>
+                <Send size={15} />
+              </button>
+            </form>
+          </div>
+        </aside>
+      </div>
+
+      {/* Live Floating Reactions */}
+      <div className="floating-reactions">
+        {floatingReactions.map((r) => (
+          <div key={r.id} className="float-toast">
+            <span style={{ fontSize: 18 }}>{r.emoji}</span>
+            <span>{r.name}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

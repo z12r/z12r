@@ -1,0 +1,315 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Eraser, Trash2, Undo2, Palette, CheckCircle2 } from 'lucide-react';
+import { sfx } from '../lib/sound.js';
+
+const COLORS = ['#111827', '#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#ffffff'];
+const SIZES = [3, 6, 12, 20];
+
+function drawStrokeOnCtx(ctx, stroke, w, h) {
+  if (!stroke?.points || stroke.points.length < 1) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = stroke.color || '#111827';
+  ctx.lineWidth = stroke.size || 5;
+  ctx.beginPath();
+  const [first, ...rest] = stroke.points;
+  ctx.moveTo(first.x * w, first.y * h);
+  if (rest.length === 0) {
+    ctx.lineTo(first.x * w + 0.5, first.y * h + 0.5);
+  } else {
+    for (const pt of rest) {
+      ctx.lineTo(pt.x * w, pt.y * h);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
+  const gs = room.gameState;
+  const isArtist = gs.artistId === myId;
+  const artist = room.players.find((p) => p.id === gs.artistId);
+  const canvasRef = useRef(null);
+  const drawingRef = useRef(false);
+  const currentStrokeRef = useRef(null);
+  const [previewStroke, setPreviewStroke] = useState(null);
+
+  const [color, setColor] = useState('#111827');
+  const [size, setSize] = useState(6);
+  const [strokes, setStrokes] = useState(gs.strokes || []);
+
+  useEffect(() => {
+    setStrokes(Array.isArray(gs.strokes) ? gs.strokes : []);
+    setPreviewStroke(null);
+    drawingRef.current = false;
+    currentStrokeRef.current = null;
+  }, [gs.round, gs.subPhase, gs.strokes]);
+
+  useEffect(() => {
+    const onStroke = (stroke) => {
+      setStrokes((prev) => [...prev, stroke]);
+    };
+    const onClear = () => setStrokes([]);
+    const onReplace = (next) => setStrokes(Array.isArray(next) ? next : []);
+    const onPreview = (stroke) => {
+      if (stroke?.id) setPreviewStroke(stroke);
+    };
+
+    socket.on('draw:stroke', onStroke);
+    socket.on('draw:clear', onClear);
+    socket.on('draw:replace_strokes', onReplace);
+    // Optional preview event; old servers ignore it without affecting final strokes.
+    socket.on('draw:preview', onPreview);
+    return () => {
+      socket.off('draw:stroke', onStroke);
+      socket.off('draw:clear', onClear);
+      socket.off('draw:replace_strokes', onReplace);
+      socket.off('draw:preview', onPreview);
+    };
+  }, [socket]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (const s of strokes) {
+      drawStrokeOnCtx(ctx, s, canvas.width, canvas.height);
+    }
+    if (previewStroke) drawStrokeOnCtx(ctx, previewStroke, canvas.width, canvas.height);
+  }, [strokes, previewStroke]);
+
+  const getNormPos = (e) => {
+    const rect = canvasRef.current.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height)),
+    };
+  };
+
+  const startDraw = (e) => {
+    if (!isArtist || gs.subPhase !== 'drawing') return;
+    e.preventDefault();
+    drawingRef.current = true;
+    const pt = getNormPos(e);
+    currentStrokeRef.current = { color, size, points: [pt] };
+    redrawCanvas();
+  };
+
+  const redrawCanvas = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    strokes.forEach((stroke) => drawStrokeOnCtx(ctx, stroke, canvas.width, canvas.height));
+    if (currentStrokeRef.current) drawStrokeOnCtx(ctx, currentStrokeRef.current, canvas.width, canvas.height);
+  };
+
+  const moveDraw = (e) => {
+    if (!drawingRef.current || !currentStrokeRef.current) return;
+    e.preventDefault();
+    const pt = getNormPos(e);
+    currentStrokeRef.current.points.push(pt);
+    setPreviewStroke({ ...currentStrokeRef.current, id: `${myId}-active` });
+    socket.emit('draw:preview', { ...currentStrokeRef.current, id: `${myId}-active` });
+    redrawCanvas();
+  };
+
+  const endDraw = () => {
+    if (!drawingRef.current || !currentStrokeRef.current) return;
+    drawingRef.current = false;
+    const finished = currentStrokeRef.current;
+    currentStrokeRef.current = null;
+    setPreviewStroke(null);
+    setStrokes((prev) => [...prev, finished]);
+    socket.emit('draw:stroke', finished);
+  };
+
+  const alreadyGuessed = gs.guessedIds?.includes(myId);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className="game-topbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span className="pill">
+            {lang === 'ar' ? `جولة ${gs.round} / ${gs.totalRounds}` : `Round ${gs.round} / ${gs.totalRounds}`}
+          </span>
+          <span style={{ fontSize: 13.5, fontWeight: 700 }}>
+            {lang === 'ar' ? `الرسّام: ${artist?.name || ''}` : `Artist: ${artist?.name || ''}`}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {gs.subPhase === 'drawing' && (
+            <div className="pill" style={{ background: 'rgba(255, 107, 157, 0.16)', borderColor: 'rgba(255, 107, 157, 0.45)', color: '#ffb3cc' }}>
+              {gs.word ? (
+                <span>
+                  {lang === 'ar' ? `الكلمة: ${gs.word.ar} (${gs.word.en})` : `Word: ${gs.word.en} (${gs.word.ar})`}
+                </span>
+              ) : (
+                <span>
+                  {lang === 'ar'
+                    ? `التصنيف: ${gs.wordMeta?.catAr} • (${gs.wordMeta?.lengthAr} أحرف) — اكتب تخمينك في الدردشة!`
+                    : `Category: ${gs.wordMeta?.catEn} • (${gs.wordMeta?.lengthEn} letters) — Type guess in chat!`}
+                </span>
+              )}
+            </div>
+          )}
+          <span className="timer-pill">⏱ {timeLeft}s</span>
+        </div>
+      </div>
+
+      {gs.subPhase === 'choosing' ? (
+        <div className="panel" style={{ textAlign: 'center', padding: 34 }}>
+          {isArtist ? (
+            <>
+              <h2 style={{ marginBottom: 8 }}>
+                {lang === 'ar' ? 'اختر الكلمة التي سترسمها!' : 'Choose a word to draw!'}
+              </h2>
+              <p style={{ color: 'var(--text-muted)', marginBottom: 20, fontSize: 13 }}>
+                {lang === 'ar' ? 'باقي اللاعبين سيحاولون تخمين رسمتك في الدردشة' : 'Other players will guess your drawing in chat'}
+              </p>
+              <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
+                {(Array.isArray(gs.wordChoices) ? gs.wordChoices : []).map((w, idx) => (
+                  <button
+                    key={idx}
+                    className="btn btn-primary"
+                    style={{ padding: '14px 24px', fontSize: 16 }}
+                    onClick={() => {
+                      sfx.click();
+                      socket.emit('draw:choose_word', { index: idx });
+                    }}
+                  >
+                    {lang === 'ar' ? `${w.ar} (${w.catAr})` : `${w.en} (${w.catEn})`}
+                  </button>
+                ))}
+              </div>
+              {(!Array.isArray(gs.wordChoices) || gs.wordChoices.length === 0) && (
+                <div role="alert" style={{ color: '#fca5a5', marginTop: 14 }}>
+                  {lang === 'ar' ? 'تعذر تحميل خيارات الكلمات.' : 'Word choices are unavailable.'}
+                </div>
+              )}
+            </>
+          ) : (
+            <div>
+              <Palette size={44} style={{ color: '#ff6b9d', marginBottom: 10 }} />
+              <h2>
+                {lang === 'ar'
+                  ? `${artist?.name || 'الرسام'} يختار الكلمة الآن...`
+                  : `${artist?.name || 'Artist'} is choosing a word...`}
+              </h2>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="canvas-shell">
+            <canvas
+              ref={canvasRef}
+              width={860}
+              height={430}
+              style={{
+                width: '100%',
+                height: 'auto',
+                display: 'block',
+                touchAction: 'none',
+                cursor: isArtist && gs.subPhase === 'drawing' ? 'crosshair' : 'default',
+              }}
+              onPointerDown={startDraw}
+              onPointerMove={moveDraw}
+              onPointerUp={endDraw}
+              onPointerCancel={endDraw}
+              onPointerLeave={endDraw}
+              onContextMenu={(e) => e.preventDefault()}
+            />
+
+            {gs.subPhase === 'round_end' && gs.word && (
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  background: 'rgba(15, 17, 26, 0.82)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  textAlign: 'center',
+                  padding: 20,
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 14, color: 'var(--text-muted)', marginBottom: 6 }}>
+                    {lang === 'ar' ? 'الكلمة الصحيحة كانت:' : 'The secret word was:'}
+                  </div>
+                  <div style={{ fontSize: 32, fontWeight: 900, color: '#57f287' }}>
+                    {gs.word.ar} — {gs.word.en}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {isArtist && gs.subPhase === 'drawing' ? (
+            <div className="draw-toolbar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                {COLORS.map((c) => (
+                  <button
+                    key={c}
+                    className={`color-dot ${color === c ? 'active' : ''}`}
+                    style={{ background: c }}
+                    onClick={() => setColor(c)}
+                    title={c}
+                  />
+                ))}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                {SIZES.map((s) => (
+                  <button
+                    key={s}
+                    className={`chip ${size === s ? 'active' : ''}`}
+                    style={{ padding: '4px 10px' }}
+                    onClick={() => setSize(s)}
+                  >
+                    {s}px
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <button className="btn btn-ghost btn-sm" onClick={() => setColor('#ffffff')}>
+                  <Eraser size={15} />
+                  {lang === 'ar' ? 'ممحاة' : 'Eraser'}
+                </button>
+                <button className="btn btn-ghost btn-sm" onClick={() => socket.emit('draw:undo')}>
+                  <Undo2 size={15} />
+                  {lang === 'ar' ? 'تراجع' : 'Undo'}
+                </button>
+                <button className="btn btn-danger btn-sm" onClick={() => socket.emit('draw:clear')}>
+                  <Trash2 size={15} />
+                  {lang === 'ar' ? 'مسح' : 'Clear'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="draw-toolbar" style={{ justifyContent: 'center' }}>
+              {alreadyGuessed ? (
+                <span style={{ color: '#57f287', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <CheckCircle2 size={18} />
+                  {lang === 'ar' ? 'أحسنت! لقد خمّنت الكلمة بنجاح.' : 'Awesome! You guessed the word.'}
+                </span>
+              ) : (
+                <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                  {lang === 'ar'
+                    ? '💡 اكتب تخمينك في خانة «الدردشة السريعة» على الجانب لكسب النقاط!'
+                    : '💡 Type your guess in the Quick Chat sidebar to earn points!'}
+                </span>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
