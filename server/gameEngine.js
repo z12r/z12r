@@ -5,6 +5,25 @@ import {
   TRIVIA_QUESTIONS,
   normalizeGuess,
 } from './gameData.js';
+import { QUIZ_QUESTION_BANKS } from './quizQuestions.js';
+
+const QUIZ_BANK_BY_GAME = {
+  'trivia-clash': 'mixed',
+  'quiz-geography': 'geography',
+  'quiz-science': 'science',
+  'quiz-gaming': 'gaming',
+  'quiz-sports': 'sports',
+  'quiz-culture': 'culture',
+};
+
+const REACTION_COLORS = [
+  { id: 'green', hex: '#22c55e', ar: 'الأخضر', en: 'green' },
+  { id: 'blue', hex: '#3b82f6', ar: 'الأزرق', en: 'blue' },
+  { id: 'amber', hex: '#f59e0b', ar: 'الأصفر', en: 'yellow' },
+  { id: 'red', hex: '#ef4444', ar: 'الأحمر', en: 'red' },
+  { id: 'pink', hex: '#ec4899', ar: 'الوردي', en: 'pink' },
+  { id: 'purple', hex: '#a855f7', ar: 'البنفسجي', en: 'purple' },
+];
 
 const AVATAR_COLORS = [
   '#5865F2', '#EB459E', '#FEE75C', '#57F287',
@@ -44,6 +63,7 @@ export class RoomManager {
           withBot: false,
         },
         chat: [],
+        usedQuizQuestions: new Map(),
         gameState: null,
         timers: [],
         lastResults: null,
@@ -207,6 +227,39 @@ export class RoomManager {
     this.broadcastRoom(room);
   }
 
+  kickPlayer(room, requesterId, targetId) {
+    if (room.hostId !== requesterId) return { ok: false, error: 'Only host can kick players' };
+    if (typeof targetId !== 'string' || !targetId || targetId === room.hostId) {
+      return { ok: false, error: 'Invalid player' };
+    }
+    const target = room.players.get(targetId);
+    if (!target || target.isBot) return { ok: false, error: 'Player not found' };
+
+    const targetSocket = target.socketId ? this.io.sockets?.sockets?.get(target.socketId) : null;
+    if (target.socketId) {
+      this.io.to(target.socketId).emit('room:kicked', { roomId: room.roomId });
+    }
+    targetSocket?.leave(room.roomId);
+    if (targetSocket?.data) {
+      targetSocket.data.roomId = null;
+      targetSocket.data.userId = null;
+    }
+    room.players.delete(targetId);
+    this.addSystemMessage(room, `تمت إزالة ${target.name} من الغرفة بواسطة المضيف.`, `${target.name} was removed from the room by the host.`);
+
+    if (room.phase === 'playing') {
+      const cat = GAMES_CATALOG.find((g) => g.id === room.selectedGameId);
+      if (cat && this.getActivePlayers(room).length < cat.minPlayers) {
+        this.clearTimers(room);
+        room.phase = 'lobby';
+        room.gameState = null;
+        this.addSystemMessage(room, 'عادت الغرفة إلى اللوبي لعدم كفاية اللاعبين.', 'Returned to the lobby because too few players remained.');
+      }
+    }
+    this.broadcastRoom(room);
+    return { ok: true };
+  }
+
   selectGame(room, requesterId, gameId) {
     if (room.hostId !== requesterId) return;
     const found = GAMES_CATALOG.find((g) => g.id === gameId);
@@ -214,7 +267,7 @@ export class RoomManager {
     room.selectedGameId = gameId;
     room.phase = 'setup';
     if (gameId === 'reaction-arena') room.settings.rounds = 5;
-    else if (gameId === 'trivia-clash') room.settings.rounds = 6;
+    else if (QUIZ_BANK_BY_GAME[gameId]) room.settings.rounds = 6;
     else if (gameId === 'draw-guess') room.settings.rounds = Math.min(6, Math.max(2, room.players.size * 2));
     else if (gameId === 'impostor-word') room.settings.rounds = 3;
     this.broadcastRoom(room);
@@ -354,10 +407,12 @@ export class RoomManager {
         this.initDrawGuess(room);
         break;
       case 'trivia-clash':
-        this.initTriviaClash(room);
-        break;
-      case 'connect-four':
-        this.initConnectFour(room);
+      case 'quiz-geography':
+      case 'quiz-science':
+      case 'quiz-gaming':
+      case 'quiz-sports':
+      case 'quiz-culture':
+        this.initTriviaClash(room, QUIZ_BANK_BY_GAME[cat.id]);
         break;
       case 'impostor-word':
         this.initImpostorWord(room);
@@ -456,9 +511,19 @@ export class RoomManager {
   }
 
   // ==================== 2. TRIVIA CLASH ====================
-  initTriviaClash(room) {
+  initTriviaClash(room, packId = 'mixed') {
     const totalRounds = Math.min(12, Math.max(3, Number(room.settings.rounds) || 6));
-    const questions = shuffle(TRIVIA_QUESTIONS).slice(0, totalRounds);
+    const bank = QUIZ_QUESTION_BANKS[packId] || TRIVIA_QUESTIONS;
+    if (!(room.usedQuizQuestions instanceof Map)) room.usedQuizQuestions = new Map();
+    let used = room.usedQuizQuestions.get(packId) || new Set();
+    let available = bank.filter((q) => !used.has(q.id || q.qEn));
+    if (available.length < totalRounds) {
+      used = new Set();
+      available = bank;
+    }
+    const questions = shuffle(available).slice(0, totalRounds);
+    for (const q of questions) used.add(q.id || q.qEn);
+    room.usedQuizQuestions.set(packId, used);
     room.gameState = {
       type: 'trivia-clash',
       round: 0,
@@ -554,153 +619,6 @@ export class RoomManager {
 
     this.schedule(room, () => this.nextTriviaRound(room), 4500);
     this.broadcastRoom(room);
-  }
-
-  // ==================== 3. CONNECT FOUR ====================
-  initConnectFour(room) {
-    const players = this.getActivePlayers(room);
-    const seats = [players[0].id, players[1].id];
-    room.gameState = {
-      type: 'connect-four',
-      rows: 6,
-      cols: 7,
-      board: Array.from({ length: 6 }, () => Array(7).fill(null)),
-      seats, // [p0, p1]
-      turn: 0,
-      winner: null, // null | 0 | 1 | 'draw'
-      winningCells: [],
-      lastMove: null,
-      matchScores: { [seats[0]]: 0, [seats[1]]: 0 },
-    };
-    this.maybeTriggerConnectFourBot(room);
-  }
-
-  checkConnectFourWin(board, rows, cols) {
-    const dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const cell = board[r][c];
-        if (cell === null) continue;
-        for (const [dr, dc] of dirs) {
-          const cells = [[r, c]];
-          for (let k = 1; k < 4; k++) {
-            const nr = r + dr * k;
-            const nc = c + dc * k;
-            if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && board[nr][nc] === cell) {
-              cells.push([nr, nc]);
-            } else break;
-          }
-          if (cells.length === 4) return { winner: cell, cells };
-        }
-      }
-    }
-    if (board[0].every((x) => x !== null)) return { winner: 'draw', cells: [] };
-    return null;
-  }
-
-  dropConnectFourDisc(room, userId, col) {
-    const gs = room.gameState;
-    if (!gs || gs.type !== 'connect-four' || gs.winner !== null) return;
-    if (gs.seats[gs.turn] !== userId) return;
-    if (!Number.isInteger(col) || col < 0 || col >= gs.cols) return;
-
-    let targetRow = -1;
-    for (let r = gs.rows - 1; r >= 0; r--) {
-      if (gs.board[r][col] === null) {
-        targetRow = r;
-        break;
-      }
-    }
-    if (targetRow === -1) return;
-
-    gs.board[targetRow][col] = gs.turn;
-    gs.lastMove = [targetRow, col];
-
-    const res = this.checkConnectFourWin(gs.board, gs.rows, gs.cols);
-    if (res) {
-      gs.winner = res.winner;
-      gs.winningCells = res.cells;
-      if (res.winner === 0 || res.winner === 1) {
-        const winId = gs.seats[res.winner];
-        const wp = room.players.get(winId);
-        if (wp) wp.score += 150;
-        gs.matchScores[winId] = (gs.matchScores[winId] || 0) + 150;
-      }
-    } else {
-      gs.turn = gs.turn === 0 ? 1 : 0;
-      this.maybeTriggerConnectFourBot(room);
-    }
-    this.broadcastRoom(room);
-  }
-
-  maybeTriggerConnectFourBot(room) {
-    const gs = room.gameState;
-    if (!gs || gs.type !== 'connect-four' || gs.winner !== null) return;
-    const currentId = gs.seats[gs.turn];
-    const p = room.players.get(currentId);
-    if (!p?.isBot) return;
-
-    this.schedule(room, () => {
-      const validCols = [];
-      for (let c = 0; c < gs.cols; c++) {
-        if (gs.board[0][c] === null) validCols.push(c);
-      }
-      if (validCols.length === 0) return;
-
-      const tryMove = (col, who) => {
-        const copy = gs.board.map((row) => [...row]);
-        for (let r = gs.rows - 1; r >= 0; r--) {
-          if (copy[r][col] === null) {
-            copy[r][col] = who;
-            return this.checkConnectFourWin(copy, gs.rows, gs.cols)?.winner === who;
-          }
-        }
-        return false;
-      };
-
-      let chosen = validCols.find((c) => tryMove(c, gs.turn));
-      if (chosen === undefined) chosen = validCols.find((c) => tryMove(c, 1 - gs.turn));
-      if (chosen === undefined) {
-        const centerPref = [3, 2, 4, 1, 5, 0, 6];
-        chosen = centerPref.find((c) => validCols.includes(c));
-      }
-      this.dropConnectFourDisc(room, currentId, chosen);
-    }, 650);
-  }
-
-  rematchBoardGame(room, requesterId, swap = false) {
-    if (room.hostId !== requesterId) return;
-    const gs = room.gameState;
-    if (!gs) return;
-    if (gs.type === 'connect-four') {
-      const seats = swap ? [gs.seats[1], gs.seats[0]] : gs.seats;
-      const prevScores = gs.matchScores || {};
-      room.gameState = {
-        ...gs,
-        board: Array.from({ length: 6 }, () => Array(7).fill(null)),
-        seats,
-        turn: 0,
-        winner: null,
-        winningCells: [],
-        lastMove: null,
-        matchScores: prevScores,
-      };
-      this.maybeTriggerConnectFourBot(room);
-      this.broadcastRoom(room);
-    } else if (gs.type === 'tic-tac-toe') {
-      const seats = swap ? [gs.seats[1], gs.seats[0]] : gs.seats;
-      const size = gs.size;
-      room.gameState = {
-        ...gs,
-        board: Array(size * size).fill(null),
-        seats,
-        turn: 0,
-        winner: null,
-        winningLine: [],
-      };
-      this.maybeTriggerTicTacToeBot(room);
-      this.broadcastRoom(room);
-    }
   }
 
   // ==================== 4. IMPOSTOR WORD (مين الجاسوس؟) ====================
@@ -985,6 +903,7 @@ export class RoomManager {
       totalRounds,
       subPhase: 'waiting', // waiting | go | round_end
       goAt: null,
+      targetColor: null,
       times: {}, // userId -> number (ms) | 'false_start'
       roundWinnerId: null,
       matchScores: {},
@@ -1004,6 +923,7 @@ export class RoomManager {
     }
     gs.subPhase = 'waiting';
     gs.goAt = null;
+    gs.targetColor = REACTION_COLORS[Math.floor(Math.random() * REACTION_COLORS.length)].id;
     gs.times = {};
     gs.roundWinnerId = null;
     gs.endsAt = null;
@@ -1019,7 +939,7 @@ export class RoomManager {
       for (const p of room.players.values()) {
         if (p.isBot) {
           const botMs = 220 + Math.floor(Math.random() * 170);
-          this.schedule(room, () => this.tapReaction(room, p.id), botMs);
+          this.schedule(room, () => this.tapReaction(room, p.id, gs.targetColor), botMs);
         }
       }
 
@@ -1030,7 +950,7 @@ export class RoomManager {
     this.broadcastRoom(room);
   }
 
-  tapReaction(room, userId) {
+  tapReaction(room, userId, colorId) {
     const gs = room.gameState;
     if (!gs || gs.type !== 'reaction-arena') return;
     if (gs.times[userId] !== undefined) return;
@@ -1042,7 +962,9 @@ export class RoomManager {
     }
 
     if (gs.subPhase === 'go') {
-      gs.times[userId] = Math.max(40, Date.now() - gs.goAt);
+      gs.times[userId] = colorId === gs.targetColor
+        ? Math.max(40, Date.now() - gs.goAt)
+        : 'wrong_color';
       const allIds = [...room.players.keys()];
       if (allIds.every((id) => gs.times[id] !== undefined)) {
         this.finishReactionRound(room);

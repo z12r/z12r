@@ -68,33 +68,16 @@ async function authenticateJoin(socket, payload) {
 export function createApp({ enableStatic = true } = {}) {
   const app = express();
   const server = http.createServer(app);
-  // Discord's proxy forwards /.proxy/socket.io to this server. Rewrite it
-  // to Socket.IO's canonical /socket.io path before Engine.IO sees the
-  // request, so the Activity works with or without the proxy prefix.
-  server.prependListener('request', (req, _res, next) => {
-    if (typeof req.url === 'string' && req.url.startsWith('/.proxy/socket.io')) {
-      req.url = req.url.replace('/.proxy/socket.io', '/socket.io');
-    }
-    if (typeof next === 'function') next();
-  });
   const io = new SocketIOServer(server, {
     cors: { origin: '*', methods: ['GET', 'POST'] },
     transports: ['websocket', 'polling'],
-    // Canonical Socket.IO path; /.proxy/socket.io is rewritten above.
+    // Keep one canonical URL. Proxies should forward /.proxy/socket.io to /socket.io.
     path: '/socket.io',
   });
   const rooms = new RoomManager(io);
 
   app.use(cors());
   app.use(express.json({ limit: '32kb' }));
-  // Log API traffic (method + path + status only, never bodies/tokens) so
-  // Activity launch failures inside Discord are diagnosable from Render logs.
-  app.use((req, res, next) => {
-    if (req.path.startsWith('/api/') || req.path.startsWith('/.proxy/api/')) {
-      res.on('finish', () => console.log(`[ZZUE Activity] ${req.method} ${req.path} -> ${res.statusCode}`));
-    }
-    next();
-  });
   app.get(['/api/health', '/.proxy/api/health'], (_req, res) => res.json({
     ok: true,
     bot: 'ZZUE',
@@ -117,7 +100,6 @@ export function createApp({ enableStatic = true } = {}) {
         body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: 'authorization_code', code }),
       });
       const data = await response.json();
-      console.log(`[ZZUE Activity] token exchange via ${req.path} -> Discord ${response.status}`);
       if (!response.ok || typeof data.access_token !== 'string') return res.status(response.status || 400).json({ error: 'Discord token exchange failed' });
       return res.json({ access_token: data.access_token });
     } catch (error) {
@@ -148,6 +130,12 @@ export function createApp({ enableStatic = true } = {}) {
     socket.on('room:toggle_ready', () => { const { room, userId } = getCtx(); if (room) rooms.toggleReady(room, userId); });
     socket.on('room:add_bot', () => { const { room, userId } = getCtx(); if (room) rooms.addDemoBot(room, userId); });
     socket.on('room:remove_bots', () => { const { room, userId } = getCtx(); if (room) rooms.removeBots(room, userId); });
+    socket.on('room:kick', (raw, cb) => {
+      const { room, userId } = getCtx();
+      const p = payload(raw);
+      const result = room ? rooms.kickPlayer(room, userId, typeof p.targetId === 'string' ? p.targetId : '') : { ok: false, error: 'Not in a room' };
+      if (typeof cb === 'function') cb(result);
+    });
     socket.on('room:start_game', (_raw, cb) => { const { room, userId } = getCtx(); if (room) { const result = rooms.startGame(room, userId); if (typeof cb === 'function') cb(result); } });
     socket.on('room:back_to_lobby', () => { const { room, userId } = getCtx(); if (room) rooms.backToLobby(room, userId); });
     socket.on('room:chat', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.handleChat(room, userId, p.text); });
@@ -195,14 +183,13 @@ export function createApp({ enableStatic = true } = {}) {
     socket.on('draw:clear', () => { const { room, userId } = getCtx(); const gs = room?.gameState; if (gs?.type === 'draw-guess' && gs.artistId === userId) { gs.strokes = []; io.to(room.roomId).emit('draw:clear'); io.to(room.roomId).emit('draw:preview', { id: `${socket.id}-active`, color: '#ffffff', size: 1, points: [] }); io.to(room.roomId).emit('draw:preview_remove', { id: `${socket.id}-active` }); } });
     socket.on('draw:undo', () => { const { room, userId } = getCtx(); const gs = room?.gameState; if (gs?.type === 'draw-guess' && gs.artistId === userId) { gs.strokes.pop(); io.to(room.roomId).emit('draw:replace_strokes', gs.strokes); io.to(room.roomId).emit('draw:preview', { id: `${socket.id}-active`, color: '#ffffff', size: 1, points: [] }); io.to(room.roomId).emit('draw:preview_remove', { id: `${socket.id}-active` }); } });
     socket.on('trivia:answer', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitTriviaAnswer(room, userId, int(p.option)); });
-    socket.on('c4:drop', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.dropConnectFourDisc(room, userId, int(p.col)); });
     socket.on('ttt:play', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.playTicTacToeCell(room, userId, int(p.index)); });
     socket.on('board:rematch', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.rematchBoardGame(room, userId, p.swap === true); });
     socket.on('impostor:clue', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorClue(room, userId, p.clue); });
     socket.on('impostor:start_voting', () => { const { room, userId } = getCtx(); if (room?.hostId === userId) rooms.startImpostorVoting(room); });
     socket.on('impostor:vote', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorVote(room, userId, p.targetId); });
     socket.on('impostor:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorFinalGuess(room, userId, p.guess); });
-    socket.on('reaction:tap', () => { const { room, userId } = getCtx(); if (room) rooms.tapReaction(room, userId); });
+    socket.on('reaction:tap', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.tapReaction(room, userId, typeof p.color === 'string' ? p.color : ''); });
     socket.on('disconnect', () => rooms.leaveRoom(socket));
   });
 
@@ -219,6 +206,6 @@ export function createApp({ enableStatic = true } = {}) {
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const { server } = createApp();
   const port = Number(process.env.PORT || 3001);
-  const host = process.env.HOST || '0.0.0.0';
+  const host = process.env.HOST || '127.0.0.1';
   server.listen(port, host, () => console.log(`ZZUE Activity Server listening on ${host}:${port} (Socket.IO path /socket.io)`));
 }

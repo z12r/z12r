@@ -3,7 +3,10 @@ import { io } from 'socket.io-client';
 import {
   Palette,
   Brain,
-  CircleDot,
+  Globe2,
+  FlaskConical,
+  Gamepad2,
+  BookOpen,
   UserSearch,
   Hash,
   Zap,
@@ -29,7 +32,6 @@ import { sfx } from './lib/sound.js';
 
 import DrawGuessGame from './games/DrawGuessGame.jsx';
 import TriviaClashGame from './games/TriviaClashGame.jsx';
-import ConnectFourGame from './games/ConnectFourGame.jsx';
 import ImpostorWordGame from './games/ImpostorWordGame.jsx';
 import TicTacToeGame from './games/TicTacToeGame.jsx';
 import ReactionArenaGame from './games/ReactionArenaGame.jsx';
@@ -37,7 +39,11 @@ import ReactionArenaGame from './games/ReactionArenaGame.jsx';
 const GAME_ICONS = {
   'draw-guess': Palette,
   'trivia-clash': Brain,
-  'connect-four': CircleDot,
+  'quiz-geography': Globe2,
+  'quiz-science': FlaskConical,
+  'quiz-gaming': Gamepad2,
+  'quiz-sports': Trophy,
+  'quiz-culture': BookOpen,
   'impostor-word': UserSearch,
   'tic-tac-toe': Hash,
   'reaction-arena': Zap,
@@ -56,6 +62,7 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [startError, setStartError] = useState('');
   const [connectionError, setConnectionError] = useState('');
+  const [kickedNotice, setKickedNotice] = useState(false);
   const [serverUserId, setServerUserId] = useState(null);
   const [floatingReactions, setFloatingReactions] = useState([]);
   const [nowMs, setNowMs] = useState(Date.now());
@@ -109,6 +116,7 @@ export default function App() {
     if (socketRef.current) socketRef.current.disconnect();
     setRoom(null);
     setConnectionError('');
+    setKickedNotice(false);
 
     const socket = io(window.location.origin, {
       path: getSocketPath(),
@@ -153,6 +161,12 @@ export default function App() {
         } : previous);
       }
       setConnectionError('');
+    });
+
+    socket.on('room:kicked', () => {
+      setKickedNotice(true);
+      setRoom(null);
+      socket.disconnect();
     });
 
     socket.on('room:reaction', (r) => {
@@ -232,7 +246,7 @@ export default function App() {
           <h2>تعذّر تشغيل ZZUE Activity</h2>
           <p style={{ color: '#fca5a5', fontSize: 13.5, lineHeight: 1.6 }}>{bootError}</p>
           <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-            إعدادات الخادم مضبوطة من جهة الاستضافة. إذا تكرّر الخطأ، أعد فتح الـ Activity من القناة الصوتية، ثم أرسل لقطة من هذه الرسالة.
+            تأكد من ضبط DISCORD_CLIENT_ID و DISCORD_CLIENT_SECRET الخاصين ببوت ZZUE في ملف .env.
           </p>
         </div>
       </div>
@@ -338,7 +352,8 @@ export default function App() {
         <main className="stage">
           {!room ? (
             <div className="panel" style={{ textAlign: 'center', margin: 'auto', padding: 36 }}>
-              <h3>{lang === 'ar' ? 'جارٍ الاتصال بغرفة ZZUE...' : 'Connecting to ZZUE Lobby...'}</h3>
+              <h3>{kickedNotice ? t.kickedNotice : lang === 'ar' ? 'جارٍ الاتصال بغرفة ZZUE...' : 'Connecting to ZZUE Lobby...'}</h3>
+              {kickedNotice && <p style={{ color: 'var(--text-muted)', marginTop: 8 }}>{t.kickedSub}</p>}
             </div>
           ) : room.phase === 'lobby' ? (
             <>
@@ -462,7 +477,7 @@ export default function App() {
               </div>
 
               <div className="setup-grid">
-                {['trivia-clash', 'draw-guess', 'impostor-word', 'reaction-arena'].includes(selectedGame.id) && (
+                {['trivia-clash', 'quiz-geography', 'quiz-science', 'quiz-gaming', 'quiz-sports', 'quiz-culture', 'draw-guess', 'impostor-word', 'reaction-arena'].includes(selectedGame.id) && (
                   <div className="setting-box">
                     <label>{t.rounds}</label>
                     <div className="chip-group">
@@ -573,9 +588,6 @@ export default function App() {
               {room.gameState.type === 'trivia-clash' && (
                 <TriviaClashGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
-              {room.gameState.type === 'connect-four' && (
-                <ConnectFourGame socket={socketRef.current} room={room} myId={myId} lang={lang} t={t} />
-              )}
               {room.gameState.type === 'impostor-word' && (
                 <ImpostorWordGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
@@ -660,6 +672,16 @@ export default function App() {
                       </div>
                     </div>
                     <span className="player-score">{p.score}</span>
+                    {isHost && p.id !== myId && !p.isBot && (
+                      <button
+                        className="kick-btn"
+                        title={t.kickPlayer}
+                        aria-label={`${t.kickPlayer}: ${p.name}`}
+                        onClick={() => socketRef.current?.emit('room:kick', { targetId: p.id })}
+                      >
+                        {t.kickPlayer}
+                      </button>
+                    )}
                   </div>
                 ))}
             </div>

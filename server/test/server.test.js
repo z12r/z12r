@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomManager } from '../gameEngine.js';
 import { createApp, discordUserFromToken } from '../server.js';
+import { GAMES_CATALOG } from '../gameData.js';
+import { QUIZ_QUESTION_BANKS } from '../quizQuestions.js';
 import { io as connect } from '../../client/node_modules/socket.io-client/build/esm/index.js';
 
 function fakeSocket(id) {
@@ -23,13 +25,58 @@ test('room join requires server-derived identity and caps rooms at eight players
   assert.equal(full.error, 'Room is full');
 });
 
+test('game catalog has ten activities and no Connect Four entry', () => {
+  assert.equal(GAMES_CATALOG.length, 10);
+  assert.equal(GAMES_CATALOG.some((game) => game.id === 'connect-four'), false);
+});
+
+test('all six quiz packs contain 1,000 unique four-choice questions', () => {
+  assert.deepEqual(Object.keys(QUIZ_QUESTION_BANKS).sort(), ['culture', 'gaming', 'geography', 'mixed', 'science', 'sports']);
+  for (const [pack, questions] of Object.entries(QUIZ_QUESTION_BANKS)) {
+    assert.equal(questions.length, 1000, `${pack} question count`);
+    assert.equal(new Set(questions.map((question) => question.id)).size, 1000, `${pack} ids`);
+    assert.equal(new Set(questions.map((question) => question.qAr.trim().normalize('NFKC'))).size, 1000, `${pack} Arabic questions`);
+    assert.ok(questions.every((question) => question.optionsAr.length === 4 && question.optionsEn.length === 4));
+  }
+});
+
+test('quiz questions are not repeated in a room before a bank is exhausted', () => {
+  const rooms = manager();
+  const room = rooms.getOrCreateRoom('quiz-memory');
+  room.settings.rounds = 6;
+  rooms.initTriviaClash(room, 'geography');
+  const firstIds = room.gameState.questions.map((question) => question.id);
+  rooms.clearTimers(room);
+  rooms.initTriviaClash(room, 'geography');
+  const secondIds = room.gameState.questions.map((question) => question.id);
+  assert.equal(new Set([...firstIds, ...secondIds]).size, 12);
+  rooms.clearTimers(room);
+});
+
+test('only the host can kick another human player, and the kicked player is notified', () => {
+  const events = [];
+  const rooms = new RoomManager({ to(target) { return { emit(event, payload) { events.push({ target, event, payload }); } }; } });
+  const hostSocket = fakeSocket('socket-host');
+  const guestSocket = fakeSocket('socket-guest');
+  rooms.joinRoom(hostSocket, { roomId: 'kick-room', user: { id: 'host', name: 'Host' } });
+  rooms.joinRoom(guestSocket, { roomId: 'kick-room', user: { id: 'guest', name: 'Guest' } });
+  const room = rooms.rooms.get('kick-room');
+
+  assert.equal(rooms.kickPlayer(room, 'guest', 'host').ok, false);
+  assert.equal(rooms.kickPlayer(room, 'host', 'host').ok, false);
+  assert.equal(room.players.has('guest'), true);
+  assert.deepEqual(rooms.kickPlayer(room, 'host', 'guest'), { ok: true });
+  assert.equal(room.players.has('guest'), false);
+  assert.ok(events.some((event) => event.target === 'socket-guest' && event.event === 'room:kicked'));
+});
+
 test('malformed numeric game inputs are ignored without exceptions', () => {
   const rooms = manager();
   const socket = fakeSocket('socket-a');
   rooms.joinRoom(socket, { roomId: 'room', user: { id: 'a', name: 'A' } });
   const room = rooms.rooms.get('room');
-  room.gameState = { type: 'connect-four', winner: null, seats: ['a', 'b'], turn: 0, rows: 6, cols: 7, board: Array.from({ length: 6 }, () => Array(7).fill(null)) };
-  assert.doesNotThrow(() => rooms.dropConnectFourDisc(room, 'a', 'not-a-column'));
+  room.gameState = { type: 'trivia-clash', subPhase: 'question', answers: {}, startedAt: Date.now() };
+  assert.doesNotThrow(() => rooms.submitTriviaAnswer(room, 'a', 'not-an-option'));
   room.gameState = { type: 'tic-tac-toe', winner: null, seats: ['a', 'b'], turn: 0, size: 3, board: Array(9).fill(null) };
   assert.doesNotThrow(() => rooms.playTicTacToeCell(room, 'a', 1.5));
 });
@@ -85,7 +132,7 @@ function join(socket, roomId, id) {
   });
 }
 
-test('Socket.IO integration: presence, draw strokes, rejection, cleanup, and board move', async (t) => {
+test('Socket.IO integration: drawing, cleanup, and host-only player kicking', async (t) => {
   const previousDemo = process.env.ENABLE_BROWSER_DEMO;
   process.env.ENABLE_BROWSER_DEMO = 'true';
   const { server, rooms } = createApp({ enableStatic: false });
@@ -158,16 +205,17 @@ test('Socket.IO integration: presence, draw strokes, rejection, cleanup, and boa
   c = connect(url, { transports: ['websocket'] });
   d = connect(url, { transports: ['websocket'] });
   await Promise.all([once(c, 'connect'), once(d, 'connect')]);
-  await join(c, 'integration-board', 'one');
-  await join(d, 'integration-board', 'two');
-  const boardSelected = once(d, 'room:state');
-  c.emit('room:select_game', { gameId: 'connect-four' });
-  await boardSelected;
-  const boardStarted = once(d, 'room:state');
-  c.emit('room:start_game', {}, (result) => assert.equal(result.ok, true));
-  await boardStarted;
-  const boardMove = once(d, 'room:state');
-  c.emit('c4:drop', { col: 3 });
-  const board = await boardMove;
-  assert.equal(board.gameState.board[5][3], 0);
+  await join(c, 'integration-kick', 'one');
+  await join(d, 'integration-kick', 'two');
+  const denied = await new Promise((resolve) => d.emit('room:kick', { targetId: 'demo:one' }, resolve));
+  assert.equal(denied.ok, false);
+  assert.equal(rooms.rooms.get('integration-kick').players.has('demo:one'), true);
+
+  const kickedNotice = once(d, 'room:kicked');
+  const updatedState = once(c, 'room:state');
+  const allowed = await new Promise((resolve) => c.emit('room:kick', { targetId: 'demo:two' }, resolve));
+  assert.equal(allowed.ok, true);
+  assert.deepEqual(await kickedNotice, { roomId: 'integration-kick' });
+  const afterKick = await updatedState;
+  assert.equal(afterKick.players.some((player) => player.id === 'demo:two'), false);
 });
