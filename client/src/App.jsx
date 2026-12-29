@@ -113,7 +113,7 @@ export default function App() {
     const socket = io(window.location.origin, {
       path: getSocketPath(),
       transports: ['websocket', 'polling'],
-      addTrailingSlash: false,
+      addTrailingSlash: true,
     });
     socketRef.current = socket;
 
