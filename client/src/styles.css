@@ -1060,3 +1060,317 @@ button, input, select {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Modern arcade polish */
+:root {
+  --bg-deep: #0a0c15;
+  --bg-surface: #121625;
+  --bg-card: #191e31;
+  --bg-card-hover: #222941;
+  --border: rgba(196, 202, 255, 0.11);
+  --border-strong: rgba(196, 202, 255, 0.22);
+  --brand: #7167f6;
+  --brand-hover: #827aff;
+  --shadow: 0 20px 56px rgba(0, 0, 0, 0.4);
+}
+
+html, body, #root {
+  background:
+    radial-gradient(900px 540px at 2% 0%, rgba(103, 86, 255, 0.2), transparent 62%),
+    radial-gradient(780px 560px at 100% 12%, rgba(235, 69, 158, 0.13), transparent 64%),
+    radial-gradient(880px 620px at 55% 110%, rgba(6, 182, 212, 0.1), transparent 65%),
+    #0a0c15;
+}
+
+.app-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+.app-shell::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.14;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: linear-gradient(to bottom, #000, transparent 88%);
+}
+
+.topbar {
+  height: 68px;
+  background: rgba(13, 16, 28, 0.78);
+  border-bottom-color: rgba(196, 202, 255, 0.12);
+  backdrop-filter: blur(22px) saturate(140%);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.16);
+}
+
+.brand-logo {
+  border-radius: 14px;
+  background: linear-gradient(140deg, #766bff 8%, #a05bfa 52%, #f05da8 100%);
+  box-shadow: 0 8px 24px rgba(113, 103, 246, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.brand-title {
+  letter-spacing: -0.025em;
+}
+
+.stage {
+  gap: 20px;
+  padding: clamp(16px, 2.5vw, 28px);
+}
+
+.hero-banner {
+  position: relative;
+  overflow: hidden;
+  min-height: 116px;
+  padding: 24px clamp(18px, 3vw, 30px);
+  background: linear-gradient(120deg, rgba(89, 77, 225, 0.23), rgba(148, 74, 191, 0.15) 58%, rgba(16, 154, 180, 0.13));
+  border-color: rgba(166, 157, 255, 0.27);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 36px rgba(0, 0, 0, 0.16);
+}
+
+.hero-banner::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: -52px;
+  top: -94px;
+  width: 250px;
+  height: 250px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(188, 159, 255, 0.23), rgba(119, 98, 255, 0.04) 55%, transparent 72%);
+}
+
+.hero-banner > * {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-banner h1 {
+  font-size: clamp(21px, 2.2vw, 27px);
+  letter-spacing: -0.035em;
+}
+
+.games-grid {
+  gap: 18px;
+}
+
+.game-card {
+  padding: 18px;
+  gap: 14px;
+  border-radius: 21px;
+  background: linear-gradient(150deg, rgba(31, 37, 59, 0.92), rgba(20, 24, 39, 0.96));
+  border-color: rgba(196, 202, 255, 0.11);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  backdrop-filter: blur(10px);
+}
+
+.game-card::before {
+  content: '';
+  position: absolute;
+  inset-inline: 18px;
+  top: 0;
+  height: 1px;
+  opacity: 0.78;
+  background: linear-gradient(90deg, transparent, var(--card-accent, var(--brand)), transparent);
+}
+
+.game-card:hover {
+  transform: translateY(-5px);
+  border-color: color-mix(in srgb, var(--card-accent, var(--brand)) 68%, white 8%);
+  box-shadow: 0 20px 38px rgba(0, 0, 0, 0.28), 0 0 26px color-mix(in srgb, var(--card-accent, var(--brand)) 15%, transparent);
+}
+
+.game-icon-box {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  box-shadow: 0 9px 22px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.game-badge {
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.065);
+  color: #d9def5;
+}
+
+.game-meta {
+  border-top-color: rgba(196, 202, 255, 0.1);
+}
+
+.btn {
+  min-height: 42px;
+  border-radius: 13px;
+  transition: transform 0.18s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btn-primary {
+  background: linear-gradient(115deg, #655cf0, #7966f5 52%, #9a59e8);
+  box-shadow: 0 8px 22px rgba(104, 91, 238, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(115deg, #746aff, #8875ff 52%, #aa68f4);
+  box-shadow: 0 10px 26px rgba(104, 91, 238, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  transform: translateY(-1px);
+}
+
+.btn-ghost,
+.icon-btn,
+.tab-btn,
+.chip {
+  border-color: rgba(196, 202, 255, 0.12);
+}
+
+.tab-btn.active,
+.chip.active {
+  background: linear-gradient(120deg, #655cf0, #8871f5);
+  border-color: rgba(193, 185, 255, 0.4);
+  box-shadow: 0 6px 18px rgba(104, 91, 238, 0.25);
+}
+
+.panel {
+  background: linear-gradient(145deg, rgba(29, 34, 54, 0.96), rgba(20, 24, 39, 0.98));
+  border-color: rgba(196, 202, 255, 0.13);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.sidebar {
+  background: rgba(15, 18, 31, 0.76);
+  backdrop-filter: blur(16px);
+}
+
+.player-row {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.035);
+}
+
+.reaction-btn {
+  height: 34px;
+  border: 1px solid rgba(196, 202, 255, 0.09);
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.modal-backdrop {
+  background: rgba(6, 8, 18, 0.72);
+  backdrop-filter: blur(16px) saturate(135%);
+}
+
+.modal-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  max-width: 470px;
+  padding: clamp(23px, 4vw, 32px);
+  border-radius: 27px;
+  border-color: rgba(197, 190, 255, 0.23);
+  background: linear-gradient(150deg, rgba(34, 39, 63, 0.98), rgba(18, 21, 36, 0.98));
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.58), 0 0 55px rgba(108, 93, 239, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: modalRise 0.32s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.modal-card::before,
+.modal-card::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 230px;
+  height: 230px;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(10px);
+}
+
+.modal-card::before {
+  inset-inline-end: -112px;
+  top: -132px;
+  background: radial-gradient(circle, rgba(128, 103, 255, 0.25), transparent 70%);
+}
+
+.modal-card::after {
+  inset-inline-start: -150px;
+  bottom: -164px;
+  background: radial-gradient(circle, rgba(235, 69, 158, 0.16), transparent 70%);
+}
+
+.modal-card .brand-logo {
+  filter: drop-shadow(0 8px 16px rgba(116, 99, 245, 0.35));
+}
+
+.modal-card h2 {
+  letter-spacing: -0.035em;
+}
+
+.modal-card .input,
+.input {
+  min-height: 48px;
+  border-radius: 13px;
+  border-color: rgba(196, 202, 255, 0.13);
+  background: rgba(9, 12, 23, 0.7);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.input:focus {
+  border-color: rgba(137, 124, 255, 0.88);
+  background: rgba(9, 12, 23, 0.9);
+  box-shadow: 0 0 0 4px rgba(113, 103, 246, 0.15);
+}
+
+.modal-card button[type='submit'] {
+  min-height: 50px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid rgba(164, 154, 255, 0.7);
+  outline-offset: 3px;
+}
+
+@keyframes modalRise {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (max-width: 560px) {
+  .topbar {
+    min-height: 62px;
+    background: rgba(13, 16, 28, 0.9);
+  }
+
+  .stage {
+    padding: 14px;
+    gap: 16px;
+  }
+
+  .hero-banner {
+    min-height: 104px;
+    border-radius: 18px;
+  }
+
+  .game-card {
+    border-radius: 18px;
+    padding: 16px;
+  }
+
+  .modal-backdrop {
+    padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  }
+
+  .modal-card {
+    border-radius: 23px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-card {
+    animation: none;
+  }
+}
