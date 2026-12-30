@@ -255,45 +255,140 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      {/* Browser Preview Name Prompt */}
+      {/* Full-screen welcome experience for browser preview */}
       {session?.needsNamePrompt && (
-        <div className="modal-backdrop">
-          <form className="modal-card" onSubmit={handleJoinSubmit}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div className="brand-logo" style={{ width: 46, height: 46, fontSize: 18 }}>ZZ</div>
-              <div>
-                <h2 style={{ fontSize: 20 }}>{t.joinModalTitle}</h2>
-                <p style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{t.joinModalSub}</p>
+        <div className="join-screen" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
+          <div className="join-ambient join-ambient-one" aria-hidden="true" />
+          <div className="join-ambient join-ambient-two" aria-hidden="true" />
+          <div className="join-grid-glow" aria-hidden="true" />
+
+          <div className="join-frame">
+            <header className="join-topbar">
+              <div className="join-brand-lockup">
+                <div className="brand-logo join-brand-mark">ZZ</div>
+                <div>
+                  <div className="join-brand-name">ZZUE <span>PARTY</span></div>
+                  <div className="join-brand-caption">PLAY TOGETHER</div>
+                </div>
               </div>
+              <div className="join-topbar-right">
+                <span className="join-live-tag"><span /> {lang === 'ar' ? 'غرفتك بانتظارك' : 'YOUR PARTY IS READY'}</span>
+                <span className="join-language-tag"><Globe size={14} /> {lang === 'ar' ? 'AR' : 'EN'}</span>
+              </div>
+            </header>
+
+            <div className="join-layout">
+              <section className="join-story">
+                <div className="join-eyebrow"><Sparkles size={15} /> {lang === 'ar' ? 'اللعب أحلى مع جماعتك' : 'BETTER TOGETHER'}</div>
+                <h1>
+                  {lang === 'ar' ? <>ليلتكم تبدأ<br /><span>بلحظة لعب.</span></> : <>Game night<br /><span>starts here.</span></>}
+                </h1>
+                <p className="join-story-copy">
+                  {lang === 'ar'
+                    ? 'اجمع أصحابك في غرفة واحدة، اختاروا لعبتكم، وخلو التحدي يبدأ.'
+                    : 'Bring your friends into one room, pick a game, and let the good times begin.'}
+                </p>
+
+                <div className="join-highlights">
+                  <div className="join-highlight">
+                    <span className="join-highlight-icon violet"><Gamepad2 size={17} /></span>
+                    <span><strong>10</strong><small>{lang === 'ar' ? 'ألعاب جماعية' : 'PARTY GAMES'}</small></span>
+                  </div>
+                  <div className="join-highlight">
+                    <span className="join-highlight-icon cyan"><Users size={17} /></span>
+                    <span><strong>1–8</strong><small>{lang === 'ar' ? 'لاعبين معًا' : 'PLAYERS'}</small></span>
+                  </div>
+                  <div className="join-highlight">
+                    <span className="join-highlight-icon pink"><Zap size={17} /></span>
+                    <span><strong>LIVE</strong><small>{lang === 'ar' ? 'تحدي مباشر' : 'REAL-TIME'}</small></span>
+                  </div>
+                </div>
+
+                <div className="join-showcase" aria-hidden="true">
+                  <div className="join-showcase-glow" />
+                  <div className="join-showcase-orbit orbit-a" />
+                  <div className="join-showcase-orbit orbit-b" />
+                  <div className="join-showcase-card">
+                    <div className="join-showcase-head">
+                      <span className="join-showcase-brand"><i /> ZZUE LOBBY</span>
+                      <span className="join-showcase-live"><i /> LIVE</span>
+                    </div>
+                    <div className="join-showcase-title">
+                      <div><small>{lang === 'ar' ? 'مساحتكم للعب' : 'YOUR PARTY SPACE'}</small><strong>{lang === 'ar' ? <>اختاروا<br />مهمتكم</> : <>Choose your<br />next challenge</>}</strong></div>
+                      <div className="join-controller"><Gamepad2 size={30} strokeWidth={1.7} /></div>
+                    </div>
+                    <div className="join-game-tiles">
+                      <div className="join-game-tile tile-purple"><span><Brain size={16} /></span><b>{lang === 'ar' ? 'تحدي المعلومات' : 'TRIVIA CLASH'}</b><small>{lang === 'ar' ? 'أثبت سرعة بديهتك' : 'Quick thinking'}</small></div>
+                      <div className="join-game-tile tile-pink"><span><Palette size={16} /></span><b>{lang === 'ar' ? 'رسم وتخمين' : 'DRAW & GUESS'}</b><small>{lang === 'ar' ? 'ارسمها بطريقتك' : 'Make them guess'}</small></div>
+                    </div>
+                    <div className="join-showcase-foot"><span className="join-avatar-stack"><i>س</i><i>ن</i><i>م</i><i>+</i></span><span>{lang === 'ar' ? 'أصحابك بانتظارك' : 'FRIENDS ARE WAITING'}</span><ArrowLeft size={15} /></div>
+                  </div>
+                  <div className="join-float-badge badge-trophy"><Trophy size={15} /> {lang === 'ar' ? 'لحظة الفوز' : 'VICTORY MOMENT'}</div>
+                  <div className="join-float-badge badge-zap"><Zap size={15} /> {lang === 'ar' ? 'دورك الآن!' : 'YOUR TURN!'}</div>
+                </div>
+              </section>
+
+              <section className="join-panel-wrap">
+                <form className="join-panel" onSubmit={handleJoinSubmit}>
+                  <div className="join-panel-topline">
+                    <span className="join-step-label">01 <i /> {lang === 'ar' ? 'ابدأ اللعب' : 'GET STARTED'}</span>
+                    <span className="join-ready-label"><i /> READY</span>
+                  </div>
+
+                  <div className="join-panel-icon"><Play size={22} fill="currentColor" /></div>
+                  <h2>{t.joinModalTitle}</h2>
+                  <p className="join-panel-subtitle">{t.joinModalSub}</p>
+
+                  <div className="join-form-fields">
+                    <div className="join-field">
+                      <label htmlFor="join-player-name">{t.yourName}</label>
+                      <div className="join-input-wrap">
+                        <span className="join-field-icon"><Users size={17} /></span>
+                        <input
+                          id="join-player-name"
+                          className="input join-input"
+                          autoFocus
+                          required
+                          maxLength={24}
+                          value={joinName}
+                          onChange={(e) => setJoinName(e.target.value)}
+                          placeholder={lang === 'ar' ? 'مثال: فيصل' : 'e.g. Faisal'}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="join-field">
+                      <label htmlFor="join-room-code">{t.roomInput}</label>
+                      <div className="join-input-wrap room-code-wrap">
+                        <span className="join-room-prefix">#</span>
+                        <input
+                          id="join-room-code"
+                          className="input join-input"
+                          maxLength={32}
+                          value={joinRoom}
+                          onChange={(e) => setJoinRoom(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <button className="join-submit" type="submit">
+                    <span>{t.enterLobby}</span>
+                    <span className="join-submit-icon">{lang === 'ar' ? <ArrowLeft size={18} /> : <ArrowRight size={18} />}</span>
+                  </button>
+
+                  <div className="join-card-footer">
+                    <span><CheckCircle2 size={14} /> {lang === 'ar' ? 'دخول سريع — اللعب يبدأ خلال ثوانٍ' : 'Quick setup — your game starts in seconds'}</span>
+                    <span className="join-footer-stars"><i>✦</i><i>✦</i><i>✦</i></span>
+                  </div>
+                </form>
+
+                <div className="join-panel-note"><Sparkles size={14} /> {lang === 'ar' ? 'مصممة لتعيشوا اللحظة معًا' : 'MADE FOR YOUR NEXT GREAT MOMENT'}</div>
+              </section>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>{t.yourName}</label>
-              <input
-                className="input"
-                autoFocus
-                required
-                maxLength={24}
-                value={joinName}
-                onChange={(e) => setJoinName(e.target.value)}
-                placeholder={lang === 'ar' ? 'مثال: فيصل' : 'e.g. Faisal'}
-              />
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>{t.roomInput}</label>
-              <input
-                className="input"
-                maxLength={32}
-                value={joinRoom}
-                onChange={(e) => setJoinRoom(e.target.value)}
-              />
-            </div>
-
-            <button className="btn btn-primary" type="submit" style={{ width: '100%', padding: 13 }}>
-              <Play size={16} /> {t.enterLobby}
-            </button>
-          </form>
+            <footer className="join-footer"><span>ZZUE PARTY <i>•</i> {lang === 'ar' ? 'العبوا معًا' : 'PLAY TOGETHER'}</span><span>{lang === 'ar' ? 'غرفة واحدة. ضحك كثير.' : 'ONE ROOM. ALL THE FUN.'}</span></footer>
+          </div>
         </div>
       )}
 
