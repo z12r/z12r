@@ -2373,3 +2373,22 @@ html, body, #root {
   .game-card:hover { transform: none; }
   .stage, .sidebar { -webkit-overflow-scrolling: touch; }
 }
+
+/* Mobile: one single scroll container (nested scrollers ghost/duplicate
+   text while scrolling in the Discord iOS webview) and no blur anywhere. */
+@media (max-width: 900px) {
+  * {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .workspace {
+    display: block;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .stage { overflow: visible; }
+  .sidebar { margin-top: 12px; overflow: visible; }
+  .game-card, .panel, .hero-banner { animation: none; transition: none; }
+}
