@@ -9,11 +9,6 @@ import { QUIZ_QUESTION_BANKS } from './quizQuestions.js';
 
 const QUIZ_BANK_BY_GAME = {
   'trivia-clash': 'mixed',
-  'quiz-geography': 'geography',
-  'quiz-science': 'science',
-  'quiz-gaming': 'gaming',
-  'quiz-sports': 'sports',
-  'quiz-culture': 'culture',
 };
 
 const REACTION_COLORS = [
@@ -415,11 +410,6 @@ export class RoomManager {
         this.initDrawGuess(room);
         break;
       case 'trivia-clash':
-      case 'quiz-geography':
-      case 'quiz-science':
-      case 'quiz-gaming':
-      case 'quiz-sports':
-      case 'quiz-culture':
         this.initTriviaClash(room, QUIZ_BANK_BY_GAME[cat.id]);
         break;
       case 'impostor-word':

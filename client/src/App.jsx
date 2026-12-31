@@ -41,11 +41,6 @@ import ReactionArenaGame from './games/ReactionArenaGame.jsx';
 const GAME_ICONS = {
   'draw-guess': Palette,
   'trivia-clash': Brain,
-  'quiz-geography': Globe2,
-  'quiz-science': FlaskConical,
-  'quiz-gaming': Gamepad2,
-  'quiz-sports': Trophy,
-  'quiz-culture': BookOpen,
   'impostor-word': UserSearch,
   'tic-tac-toe': Hash,
   'reaction-arena': Zap,
@@ -641,7 +636,7 @@ export default function App() {
               </div>
 
               <div className="setup-grid">
-                {['trivia-clash', 'quiz-geography', 'quiz-science', 'quiz-gaming', 'quiz-sports', 'quiz-culture', 'draw-guess', 'impostor-word', 'reaction-arena'].includes(selectedGame.id) && (
+                {['trivia-clash', 'draw-guess', 'impostor-word', 'reaction-arena'].includes(selectedGame.id) && (
                   <div className="setting-box">
                     <label>{t.rounds}</label>
                     <div className="chip-group">
