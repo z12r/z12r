@@ -2420,3 +2420,10 @@ html, body, #root {
   .btn-primary, .dock-item.active, .chip.active { background-color: #7c3aed !important; background-image: none !important; }
   .brand-title, .game-card h3 { background: none !important; -webkit-text-fill-color: #fff !important; color: #fff !important; }
 }
+
+/* Game badges: all small straight one-line pills */
+.game-badge, .badge, .mini-tag {
+  white-space: nowrap !important; display: inline-flex !important; align-items: center;
+  padding: 5px 10px !important; font-size: 11px !important; line-height: 1.2 !important;
+  border-radius: 999px !important; width: auto !important; height: auto !important;
+}
