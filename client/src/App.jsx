@@ -35,6 +35,7 @@ import {
   HelpCircle,
   Gem,
   Share2,
+  Swords,
 } from 'lucide-react';
 import { initDiscordSession, getSocketPath, updateDiscordPresence } from './lib/discord.js';
 import { TEXT } from './lib/i18n.js';
@@ -54,6 +55,7 @@ const MemorySequenceGame = lazy(() => NewGames().then((m) => ({ default: m.Memor
 const GuessPriceGame = lazy(() => NewGames().then((m) => ({ default: m.GuessPriceGame })));
 const WhoAmIGame = lazy(() => NewGames().then((m) => ({ default: m.WhoAmIGame })));
 const HiddenTreasureGame = lazy(() => NewGames().then((m) => ({ default: m.HiddenTreasureGame })));
+const MapConquestGame = lazy(() => import('./games/MapConquestGame.jsx').then((m) => ({ default: m.MapConquestGame })));
 
 // Server sends avatar as a hash; the image must go through our proxy
 // (Discord's sandbox blocks direct cdn.discordapp.com images).
@@ -84,6 +86,7 @@ const GAME_ICONS = {
   'guess-price': Tag,
   'who-am-i': HelpCircle,
   'hidden-treasure': Gem,
+  'map-conquest': Swords,
 };
 
 const REACTIONS = ['🔥', '😂', '👏', '😮', '🎯', '👑', '⚡', '❤️'];
@@ -477,7 +480,7 @@ export default function App() {
                 <div className="join-highlights">
                   <div className="join-highlight">
                     <span className="join-highlight-icon violet"><Gamepad2 size={17} /></span>
-                    <span><strong>12</strong><small>{lang === 'ar' ? 'ألعاب جماعية' : 'PARTY GAMES'}</small></span>
+                    <span><strong>13</strong><small>{lang === 'ar' ? 'ألعاب جماعية' : 'PARTY GAMES'}</small></span>
                   </div>
                   <div className="join-highlight">
                     <span className="join-highlight-icon cyan"><Users size={17} /></span>
@@ -695,6 +698,7 @@ export default function App() {
               <div className="tabs-row" ref={gamesRef}>
                 {[
                   { id: 'all', label: `${t.catAll} (${room.catalog.length})` },
+                  { id: 'versus', label: t.catVersus },
                   { id: 'new', label: t.catNew },
                   { id: 'party', label: t.catParty },
                   { id: 'strategy', label: t.catStrategy },
@@ -856,6 +860,17 @@ export default function App() {
                 </div>
               </div>
 
+              {selectedGame.id === 'map-conquest' && (
+                <div className="setting-box" style={{ marginBottom: 14, lineHeight: 1.8, fontSize: 13.5 }}>
+                  <label>{lang === 'ar' ? '⚔️ كيف تلعب غزو الخريطة؟' : '⚔️ How to play Map Conquest'}</label>
+                  <div>
+                    {lang === 'ar'
+                      ? 'خريطة 16 منطقة في 4 مجموعات، من 2 إلى 6 لاعبين. كل دور: ١) وزّع التعزيزات على مناطقك (الأساسي: مناطقك ÷ 3 وبحد أدنى 3، و+2 عن كل مجموعة كاملة تسيطر عليها). ٢) اهجم بالنرد على مناطق مجاورة: المهاجم حتى 3 نردات والمدافع حتى نردتين، والتعادل للمدافع. إذا احتللت منطقة انقل لها جيوشاً. ٣) حصّن بنقل جيوش بين منطقتين متجاورتين لك، ثم ينتهي دورك. اللي يخسر آخر منطقة يطلع، والفائز آخر واحد باقي — أو بعد 12 جولة صاحب أكثر مناطق (وعند التعادل أكثر جيوش). نقاط الصدارة تنحسب بس مع لاعبين حقيقيين.'
+                      : 'A 16-territory map in 4 regions, for 2-6 players. Each turn: 1) Place reinforcements (territories/3, minimum 3, plus +2 per full region you hold). 2) Attack adjacent territories with dice: attacker up to 3, defender up to 2, ties go to the defender. Move armies in after a conquest. 3) Fortify by moving armies between two adjacent territories, ending your turn. Lose your last territory and you are out; last player standing wins — or after 12 rounds, most territories wins (tie-break: most armies). Leaderboard points only count with real players.'}
+                  </div>
+                </div>
+              )}
+
               {startError && (
                 <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(237,66,69,0.16)', color: '#fca5a5', fontSize: 13, marginBottom: 14 }}>
                   {startError}
@@ -940,6 +955,9 @@ export default function App() {
               )}
               {room.gameState.type === 'hidden-treasure' && (
                 <HiddenTreasureGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+              )}
+              {room.gameState.type === 'map-conquest' && (
+                <MapConquestGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               </Suspense>
               )}</TimedGame>

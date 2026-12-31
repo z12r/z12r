@@ -137,7 +137,44 @@ export const GAMES_CATALOG = [
     descAr: 'شبكة 5×5 فيها كنوز وقنابل! احفروا بالدور، واستفيدوا من أرقام التلميح، واجمعوا الكنوز قبل نفاد الحفر.',
     descEn: 'A 5x5 grid hiding treasures and bombs! Dig in turns, use the hint numbers, and grab the treasure before digs run out.',
   },
+  {
+    id: 'map-conquest', category: 'versus', minPlayers: 2, maxPlayers: 6, supportsBot: true,
+    durationAr: '10-15 دقيقة', durationEn: '10-15 min', accent: '#EF4444',
+    badgeAr: 'ضد بعض ⚔️', badgeEn: 'Versus ⚔️',
+    titleAr: 'غزو الخريطة', titleEn: 'Map Conquest',
+    descAr: 'خريطة من 16 منطقة! عزّز جيوشك، اهجم بالنرد، احتل المناطق وسيطر على المجموعات كاملة لمكافآت إضافية.',
+    descEn: 'A 16-territory map! Reinforce your armies, attack with dice, conquer land and hold full regions for bonuses.',
+  },
 ];
+
+// ---- غزو الخريطة: original 16-territory map (4 regions x 4) ----
+// Grid positions x/y in 0..3; adjacency is orthogonal neighbours.
+export const MAP_REGIONS = [
+  { id: 'cloud-north', nameAr: 'شمال الغيم', nameEn: 'Cloud North', bonus: 2 },
+  { id: 'sun-east', nameAr: 'شرق الشمس', nameEn: 'Sun East', bonus: 2 },
+  { id: 'sand-south', nameAr: 'جنوب الرمال', nameEn: 'Sand South', bonus: 2 },
+  { id: 'sea-west', nameAr: 'غرب البحر', nameEn: 'Sea West', bonus: 2 },
+];
+export const MAP_TERRITORIES = [
+  { id: 0, region: 'cloud-north', x: 0, y: 0, nameAr: 'برج الضباب', nameEn: 'Fog Tower' },
+  { id: 1, region: 'cloud-north', x: 1, y: 0, nameAr: 'وادي الندى', nameEn: 'Dew Valley' },
+  { id: 2, region: 'sun-east', x: 2, y: 0, nameAr: 'ميناء الفجر', nameEn: 'Dawn Port' },
+  { id: 3, region: 'sun-east', x: 3, y: 0, nameAr: 'سهل الذهب', nameEn: 'Gold Plain' },
+  { id: 4, region: 'cloud-north', x: 0, y: 1, nameAr: 'قمة الريح', nameEn: 'Wind Peak' },
+  { id: 5, region: 'cloud-north', x: 1, y: 1, nameAr: 'غابة السحاب', nameEn: 'Cloud Forest' },
+  { id: 6, region: 'sun-east', x: 2, y: 1, nameAr: 'واحة النور', nameEn: 'Light Oasis' },
+  { id: 7, region: 'sun-east', x: 3, y: 1, nameAr: 'جبل الشعلة', nameEn: 'Flame Mountain' },
+  { id: 8, region: 'sea-west', x: 0, y: 2, nameAr: 'جزيرة الموج', nameEn: 'Wave Isle' },
+  { id: 9, region: 'sea-west', x: 1, y: 2, nameAr: 'خليج اللؤلؤ', nameEn: 'Pearl Bay' },
+  { id: 10, region: 'sand-south', x: 2, y: 2, nameAr: 'بئر السراب', nameEn: 'Mirage Well' },
+  { id: 11, region: 'sand-south', x: 3, y: 2, nameAr: 'كثيب القمر', nameEn: 'Moon Dune' },
+  { id: 12, region: 'sea-west', x: 0, y: 3, nameAr: 'منارة الغروب', nameEn: 'Sunset Beacon' },
+  { id: 13, region: 'sea-west', x: 1, y: 3, nameAr: 'شاطئ المرجان', nameEn: 'Coral Shore' },
+  { id: 14, region: 'sand-south', x: 2, y: 3, nameAr: 'مدينة الرمل', nameEn: 'Sand City' },
+  { id: 15, region: 'sand-south', x: 3, y: 3, nameAr: 'وادي الظل', nameEn: 'Shadow Valley' },
+];
+export const MAP_ADJACENCY = MAP_TERRITORIES.map((t) =>
+  MAP_TERRITORIES.filter((o) => Math.abs(o.x - t.x) + Math.abs(o.y - t.y) === 1).map((o) => o.id));
 
 // Single source of truth for round counts: UI options and server clamps agree.
 export const ROUND_LIMITS = {

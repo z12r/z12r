@@ -26,8 +26,8 @@ export async function updateDiscordPresence(discordSdk, details, state) {
     await discordSdk.commands.setActivity({
       activity: {
         type: 0,
-        details: details || 'يلعب في مركز الألعاب الجماعية',
-        state: state || 'في مركز الألعاب الجماعية',
+        details: details || 'يلعب في قروب العيال',
+        state: state || 'في قروب العيال',
         timestamps: { start: presenceStartedAt },
       },
     });
