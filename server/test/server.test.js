@@ -4,6 +4,10 @@ import { RoomManager } from '../gameEngine.js';
 import { createApp, discordUserFromToken } from '../server.js';
 import { GAMES_CATALOG } from '../gameData.js';
 import { QUIZ_QUESTION_BANKS } from '../quizQuestions.js';
+import { Leaderboard } from '../leaderboard.js';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { io as connect } from '../../client/node_modules/socket.io-client/build/esm/index.js';
 
 function fakeSocket(id) {
@@ -25,8 +29,8 @@ test('room join requires server-derived identity and caps rooms at eight players
   assert.equal(full.error, 'Room is full');
 });
 
-test('game catalog has eleven activities and no Connect Four entry', () => {
-  assert.equal(GAMES_CATALOG.length, 11);
+test('game catalog has twelve activities and no Connect Four entry', () => {
+  assert.equal(GAMES_CATALOG.length, 12);
   assert.equal(GAMES_CATALOG.some((game) => game.id === 'connect-four'), false);
 });
 
@@ -218,4 +222,47 @@ test('Socket.IO integration: drawing, cleanup, and host-only player kicking', as
   assert.deepEqual(await kickedNotice, { roomId: 'integration-kick' });
   const afterKick = await updatedState;
   assert.equal(afterKick.players.some((player) => player.id === 'demo:two'), false);
+});
+
+test('leaderboard awards a match once, skips bots, and persists', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'zzue-lb-')), 'lb.json');
+  const lb = new Leaderboard(file);
+  const ranking = [
+    { id: '111111111111111111', name: 'Firas', avatar: 'abcdef0123456789abcdef0123456789', isBot: false, matchScore: 300 },
+    { id: '222222222222222222', name: 'Guest', avatar: null, isBot: false, matchScore: 120 },
+    { id: 'bot-1', name: 'Bot', avatar: null, isBot: true, matchScore: 999 },
+  ];
+  assert.equal(lb.awardMatch('match-1', ranking), true);
+  assert.equal(lb.awardMatch('match-1', ranking), false); // no double count
+  const top = lb.top(20);
+  assert.equal(top.length, 2);
+  assert.deepEqual(
+    { name: top[0].name, totalPoints: top[0].totalPoints, gamesPlayed: top[0].gamesPlayed, wins: top[0].wins },
+    { name: 'Firas', totalPoints: 300, gamesPlayed: 1, wins: 1 },
+  );
+  // Anti-farming: 1 human + bot must not count.
+  assert.equal(lb.awardMatch('match-solo', [ranking[0], ranking[2]]), false);
+  const reloaded = new Leaderboard(file);
+  assert.equal(reloaded.top(1)[0].totalPoints, 300);
+  assert.equal(reloaded.awardMatch('match-1', ranking), false);
+});
+
+test('hidden treasure never leaks positions before digging and awards team points', () => {
+  const rooms = manager();
+  rooms.joinRoom(fakeSocket('s1'), { roomId: 'treasure', user: { id: '111111111111111111', name: 'A' } });
+  const room = rooms.rooms.get('treasure');
+  room.selectedGameId = 'hidden-treasure';
+  room.settings.rounds = 1;
+  rooms.initHiddenTreasure(room);
+  const gs = room.gameState;
+  assert.equal(gs.treasures.length, 5);
+  assert.equal(gs.bombs.length, 4);
+  const sanitized = rooms.sanitizeGameStateForUser(room, '111111111111111111');
+  assert.deepEqual(sanitized.treasures, []);
+  assert.deepEqual(sanitized.bombs, []);
+  const before = room.players.get('111111111111111111').score;
+  rooms.digTreasure(room, '111111111111111111', gs.treasures[0]);
+  assert.equal(gs.dug[gs.treasures[0]].result, 'treasure');
+  assert.ok(room.players.get('111111111111111111').score > before);
+  rooms.clearTimers(room);
 });

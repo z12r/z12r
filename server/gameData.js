@@ -129,6 +129,14 @@ export const GAMES_CATALOG = [
     descAr: 'شخصية أو شيء سري وتلميحات تظهر تدريجياً، خمنوا مين هو قبل ما تخلص التلميحات!',
     descEn: 'A secret character or thing with clues revealed over time — guess who it is!',
   },
+  {
+    id: 'hidden-treasure', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    durationAr: '2-4 دقائق', durationEn: '2-4 min', accent: '#F59E0B',
+    badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
+    titleAr: 'الكنز المخفي', titleEn: 'Hidden Treasure',
+    descAr: 'شبكة 5×5 فيها كنوز وقنابل! احفروا بالدور، واستفيدوا من أرقام التلميح، واجمعوا الكنوز قبل نفاد الحفر.',
+    descEn: 'A 5x5 grid hiding treasures and bombs! Dig in turns, use the hint numbers, and grab the treasure before digs run out.',
+  },
 ];
 
 export const DRAW_WORDS = [

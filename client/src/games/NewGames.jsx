@@ -387,3 +387,73 @@ export function WhoAmIGame({ socket, room, myId, lang, timeLeft }) {
     </div>
   );
 }
+
+// ---------- الكنز المخفي ----------
+export function HiddenTreasureGame({ socket, room, myId, lang }) {
+  const gs = room.gameState;
+  const reveal = gs.subPhase === 'round_end';
+  const myTurn = gs.turnId === myId && !reveal;
+  useEffect(() => {
+    if (!gs.lastDig) return;
+    if (gs.lastDig.result === 'treasure') sfx.treasure();
+    else if (gs.lastDig.result === 'bomb') sfx.bomb();
+  }, [gs.lastDig?.index, gs.round]);
+  const cellView = (i) => {
+    const dug = gs.dug?.[i];
+    if (dug?.result === 'treasure') return { label: '💎', bg: 'rgba(245,158,11,.35)' };
+    if (dug?.result === 'bomb') return { label: '💣', bg: 'rgba(239,68,68,.35)' };
+    if (dug) return { label: dug.hint > 0 ? String(dug.hint) : '·', bg: 'rgba(255,255,255,.06)' };
+    if (reveal && gs.treasures?.includes(i)) return { label: '💎', bg: 'rgba(245,158,11,.18)' };
+    if (reveal && gs.bombs?.includes(i)) return { label: '💣', bg: 'rgba(239,68,68,.18)' };
+    return { label: '⛏️', bg: 'rgba(124,92,255,.22)' };
+  };
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <TopBar gs={gs} lang={lang}>
+        {ar(lang)
+          ? `💎 ${gs.treasuresFound}/${gs.treasuresTotal} • ⛏️ باقي ${gs.digsLeft} حفرة`
+          : `💎 ${gs.treasuresFound}/${gs.treasuresTotal} • ⛏️ ${gs.digsLeft} digs left`}
+      </TopBar>
+      <div className="panel" style={{ padding: 16, textAlign: 'center' }}>
+        <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 4 }}>
+          {reveal
+            ? (gs.treasuresFound >= gs.treasuresTotal
+              ? (ar(lang) ? '🎉 جمعتم كل الكنوز!' : '🎉 You found all the treasure!')
+              : (ar(lang) ? `انتهت الحفر! جمعتم ${gs.treasuresFound} من ${gs.treasuresTotal} كنوز` : `Out of digs! Found ${gs.treasuresFound}/${gs.treasuresTotal}`))
+            : myTurn
+              ? (ar(lang) ? '⛏️ دورك! اختر مربعاً واحفر' : '⛏️ Your turn! Pick a cell and dig')
+              : (ar(lang) ? `بانتظار ${nameOf(room, gs.turnId)} يحفر...` : `Waiting for ${nameOf(room, gs.turnId)} to dig...`)}
+        </div>
+        <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 12 }}>
+          {ar(lang)
+            ? 'الرقم في المربع الفاضي = عدد الكنوز حوله. القنبلة تخصم نقاطاً وحفرة إضافية!'
+            : 'A number on an empty cell = treasures around it. Bombs cost points and an extra dig!'}
+        </div>
+        <div style={{
+          display: 'grid', gridTemplateColumns: `repeat(${gs.size}, 1fr)`, gap: 6,
+          maxWidth: 380, margin: '0 auto', direction: 'ltr',
+        }}>
+          {Array.from({ length: gs.size * gs.size }, (_, i) => {
+            const view = cellView(i);
+            const dug = Boolean(gs.dug?.[i]);
+            return (
+              <button
+                key={i}
+                disabled={!myTurn || dug}
+                onClick={() => { sfx.click(); socket.emit('treasure:dig', { index: i }); }}
+                style={{
+                  aspectRatio: '1', borderRadius: 10, border: '1px solid rgba(255,255,255,.14)',
+                  background: view.bg, fontSize: 20, fontWeight: 900, color: '#fff',
+                  cursor: myTurn && !dug ? 'pointer' : 'default', padding: 0,
+                }}
+                aria-label={`cell ${i + 1}`}
+              >
+                {view.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

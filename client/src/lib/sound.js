@@ -51,6 +51,25 @@ class SoundFX {
     this.tone(880, 0.18, 'triangle', 0.14, 0);
   }
 
+  tick() {
+    this.tone(980, 0.07, 'square', 0.05);
+  }
+
+  roundStart() {
+    this.tone(440, 0.1, 'triangle', 0.1, 0);
+    this.tone(660, 0.12, 'triangle', 0.1, 0.09);
+    this.tone(880, 0.16, 'triangle', 0.11, 0.18);
+  }
+
+  treasure() {
+    [880, 1174.66, 1567.98].forEach((f, i) => this.tone(f, 0.14, 'sine', 0.11, i * 0.07));
+  }
+
+  bomb() {
+    this.tone(120, 0.3, 'sawtooth', 0.12, 0);
+    this.tone(70, 0.4, 'sawtooth', 0.1, 0.08);
+  }
+
   win() {
     [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
       this.tone(f, 0.22, 'triangle', 0.12, idx * 0.1);

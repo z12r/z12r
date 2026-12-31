@@ -49,9 +49,27 @@ function shuffle(arr) {
 }
 
 export class RoomManager {
-  constructor(io) {
+  constructor(io, leaderboard = null) {
     this.io = io;
     this.rooms = new Map();
+    this.leaderboard = leaderboard;
+  }
+
+  newMatchId(room) {
+    room.currentMatchId = `${room.roomId}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    room.matchAwarded = false;
+    return room.currentMatchId;
+  }
+
+  // Add a finished match to the persistent leaderboard exactly once.
+  awardLeaderboard(room, ranking) {
+    if (!this.leaderboard || room.matchAwarded) return;
+    room.matchAwarded = true;
+    try {
+      this.leaderboard.awardMatch(room.currentMatchId || this.newMatchId(room), ranking);
+    } catch (error) {
+      console.error('[ZZUE Activity] leaderboard award:', error.message);
+    }
   }
 
   getOrCreateRoom(roomId) {
@@ -290,6 +308,7 @@ export class RoomManager {
     else if (gameId === 'impostor-word') room.settings.rounds = 3;
     else if (gameId === 'code-breaker') room.settings.rounds = 3;
     else if (['pixel-reveal', 'guess-price', 'who-am-i'].includes(gameId)) room.settings.rounds = 5;
+    else if (gameId === 'hidden-treasure') room.settings.rounds = 3;
     this.broadcastRoom(room);
   }
 
@@ -421,6 +440,7 @@ export class RoomManager {
     this.clearTimers(room);
     room.phase = 'playing';
     room.lastResults = null;
+    this.newMatchId(room);
 
     switch (cat.id) {
       case 'draw-guess':
@@ -444,6 +464,7 @@ export class RoomManager {
       case 'memory-sequence': this.initMemorySequence(room); break;
       case 'guess-price': this.initGuessPrice(room); break;
       case 'who-am-i': this.initWhoAmI(room); break;
+      case 'hidden-treasure': this.initHiddenTreasure(room); break;
     }
     this.broadcastRoom(room);
     return { ok: true };
@@ -885,11 +906,30 @@ export class RoomManager {
         if (wp) wp.score += 100;
         gs.matchScores[winId] = (gs.matchScores[winId] || 0) + 100;
       }
+      this.awardLeaderboard(room, [...room.players.values()].map((p) => ({
+        id: p.id, name: p.name, avatar: p.avatar, isBot: p.isBot,
+        matchScore: gs.matchScores[p.id] || 0,
+      })));
     } else {
       gs.turn = gs.turn === 0 ? 1 : 0;
       this.maybeTriggerTicTacToeBot(room);
     }
     this.broadcastRoom(room);
+  }
+
+  rematchBoardGame(room, userId, swap = false) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'tic-tac-toe' || gs.winner === null) return;
+    if (!gs.seats.includes(userId) && room.hostId !== userId) return;
+    const seats = swap ? [gs.seats[1], gs.seats[0]] : [...gs.seats];
+    this.clearTimers(room);
+    this.newMatchId(room);
+    room.gameState = {
+      type: 'tic-tac-toe', size: gs.size, board: Array(gs.size * gs.size).fill(null),
+      seats, turn: 0, winner: null, winningLine: [], matchScores: {}, endsAt: null,
+    };
+    this.broadcastRoom(room);
+    this.maybeTriggerTicTacToeBot(room);
   }
 
   maybeTriggerTicTacToeBot(room) {
@@ -1457,6 +1497,85 @@ export class RoomManager {
     this.broadcastRoom(room);
   }
 
+
+  // ---- الكنز المخفي ----
+  initHiddenTreasure(room) {
+    room.gameState = {
+      type: 'hidden-treasure', round: 0, totalRounds: this.roundsSetting(room, 3, 1, 6),
+      subPhase: 'playing', size: 5, treasures: [], bombs: [], dug: {},
+      digsLeft: 0, treasuresFound: 0, turnOrder: [], turnIndex: 0,
+      lastDig: null, matchScores: {}, endsAt: null,
+    };
+    this.nextTreasureRound(room);
+  }
+
+  nextTreasureRound(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'hidden-treasure') return;
+    this.clearTimers(room);
+    gs.round += 1;
+    if (gs.round > gs.totalRounds) { this.finishGame(room, gs.matchScores); return; }
+    const cells = shuffle(Array.from({ length: gs.size * gs.size }, (_, i) => i));
+    gs.treasures = cells.slice(0, 5);
+    gs.bombs = cells.slice(5, 9);
+    gs.dug = {};
+    gs.digsLeft = 12;
+    gs.treasuresFound = 0;
+    gs.lastDig = null;
+    gs.subPhase = 'playing';
+    gs.endsAt = null;
+    gs.turnOrder = this.getHumanPlayers(room).map((p) => p.id);
+    gs.turnIndex = (gs.round - 1) % Math.max(1, gs.turnOrder.length);
+    this.broadcastRoom(room);
+  }
+
+  treasureHint(gs, index) {
+    const x = index % gs.size;
+    const y = Math.floor(index / gs.size);
+    let count = 0;
+    for (const t of gs.treasures) {
+      const tx = t % gs.size;
+      const ty = Math.floor(t / gs.size);
+      if (Math.abs(tx - x) <= 1 && Math.abs(ty - y) <= 1 && t !== index) count += 1;
+    }
+    return count;
+  }
+
+  digTreasure(room, userId, index) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'hidden-treasure' || gs.subPhase !== 'playing') return;
+    if (!Number.isInteger(index) || index < 0 || index >= gs.size * gs.size) return;
+    if (gs.dug[index]) return;
+    const humans = this.getHumanPlayers(room);
+    if (!humans.some((p) => p.id === userId)) return;
+    // Refresh turn order in case players joined/left mid-game.
+    gs.turnOrder = humans.map((p) => p.id);
+    if (gs.turnOrder[gs.turnIndex % gs.turnOrder.length] !== userId) return;
+
+    gs.digsLeft -= 1;
+    let result = 'empty';
+    if (gs.treasures.includes(index)) {
+      result = 'treasure';
+      gs.treasuresFound += 1;
+      this.teamAward(room, gs, 40, userId, 30);
+    } else if (gs.bombs.includes(index)) {
+      result = 'bomb';
+      gs.digsLeft = Math.max(0, gs.digsLeft - 1); // bomb costs an extra dig
+      this.addScore(room, gs, userId, -20);
+    }
+    gs.dug[index] = { result, by: userId, hint: result === 'empty' ? this.treasureHint(gs, index) : null };
+    gs.lastDig = { index, result, by: userId };
+    gs.turnIndex = (gs.turnIndex + 1) % Math.max(1, gs.turnOrder.length);
+
+    if (gs.treasuresFound >= gs.treasures.length || gs.digsLeft <= 0) {
+      gs.subPhase = 'round_end';
+      gs.endsAt = Date.now() + 4500;
+      if (gs.treasuresFound >= gs.treasures.length) this.teamAward(room, gs, 50);
+      this.schedule(room, () => this.nextTreasureRound(room), 4500);
+    }
+    this.broadcastRoom(room);
+  }
+
   // ==================== FINISH & SANITIZED BROADCAST ====================
   finishGame(room, matchScores = {}) {
     this.clearTimers(room);
@@ -1477,6 +1596,7 @@ export class RoomManager {
       gameId: room.selectedGameId,
       ranking,
     };
+    this.awardLeaderboard(room, ranking);
     room.gameState = null;
     this.broadcastRoom(room);
   }
@@ -1611,6 +1731,17 @@ export class RoomManager {
         cluesShown: gs.cluesShown,
         answer: reveal ? { ar: gs.entry?.ar, en: gs.entry?.en } : null,
         wrongGuesses: gs.wrongGuesses, guessedBy: gs.guessedBy,
+        matchScores: gs.matchScores, endsAt: gs.endsAt };
+    }
+
+    if (gs.type === 'hidden-treasure') {
+      const reveal = gs.subPhase === 'round_end';
+      return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
+        size: gs.size, dug: gs.dug, digsLeft: gs.digsLeft,
+        treasuresFound: gs.treasuresFound, treasuresTotal: gs.treasures.length,
+        turnId: gs.turnOrder.length ? gs.turnOrder[gs.turnIndex % gs.turnOrder.length] : null,
+        lastDig: gs.lastDig,
+        treasures: reveal ? gs.treasures : [], bombs: reveal ? gs.bombs : [],
         matchScores: gs.matchScores, endsAt: gs.endsAt };
     }
 

@@ -33,6 +33,8 @@ import {
   Grid2x2,
   Tag,
   HelpCircle,
+  Gem,
+  Share2,
 } from 'lucide-react';
 import { initDiscordSession, getSocketPath, updateDiscordPresence } from './lib/discord.js';
 import { TEXT } from './lib/i18n.js';
@@ -45,7 +47,7 @@ import TicTacToeGame from './games/TicTacToeGame.jsx';
 import ReactionArenaGame from './games/ReactionArenaGame.jsx';
 import {
   CodeBreakerGame, PixelRevealGame, WordChainGame,
-  MemorySequenceGame, GuessPriceGame, WhoAmIGame,
+  MemorySequenceGame, GuessPriceGame, WhoAmIGame, HiddenTreasureGame,
 } from './games/NewGames.jsx';
 
 const GAME_ICONS = {
@@ -60,13 +62,14 @@ const GAME_ICONS = {
   'memory-sequence': Grid2x2,
   'guess-price': Tag,
   'who-am-i': HelpCircle,
+  'hidden-treasure': Gem,
 };
 
 const REACTIONS = ['🔥', '😂', '👏', '😮', '🎯', '👑', '⚡', '❤️'];
 
 export default function App() {
   const [lang, setLang] = useState('ar');
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(() => { try { return localStorage.getItem('zzue_muted') === '1'; } catch { return false; } });
   const [session, setSession] = useState(null);
   const [bootError, setBootError] = useState(null);
   const [room, setRoom] = useState(null);
@@ -81,6 +84,9 @@ export default function App() {
   const [nowMs, setNowMs] = useState(Date.now());
   const [dockSection, setDockSection] = useState('home');
   const [groupNameInput, setGroupNameInput] = useState('');
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
 
   // Join modal state (browser preview only)
   const [joinName, setJoinName] = useState('');
@@ -135,6 +141,30 @@ export default function App() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [room?.chat?.length]);
+
+  useEffect(() => { sfx.muted = muted; }, [muted]);
+
+  const refreshLeaderboard = () => {
+    fetch('/.proxy/api/leaderboard')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => { if (data?.entries) setLeaderboard(data.entries); })
+      .catch(() => {});
+  };
+  useEffect(() => { refreshLeaderboard(); }, []);
+  useEffect(() => {
+    if (room?.phase === 'lobby' || room?.phase === 'results') refreshLeaderboard();
+  }, [room?.phase]);
+
+  // Sound: round start / win fanfare on phase changes.
+  const prevPhaseRef = useRef(null);
+  useEffect(() => {
+    const phase = room?.phase;
+    if (phase && prevPhaseRef.current && phase !== prevPhaseRef.current) {
+      if (phase === 'playing') sfx.roundStart();
+      if (phase === 'results') sfx.win();
+    }
+    if (phase) prevPhaseRef.current = phase;
+  }, [room?.phase]);
 
   const connectSocket = (roomId, user, authSession = session) => {
     if (socketRef.current) socketRef.current.disconnect();
@@ -220,6 +250,28 @@ export default function App() {
     const next = !muted;
     setMuted(next);
     sfx.muted = next;
+    try { localStorage.setItem('zzue_muted', next ? '1' : '0'); } catch {}
+    if (!next) sfx.click();
+  };
+
+  const inviteFriends = async () => {
+    sfx.click();
+    const url = 'https://discord.com/activities/1566764007904518144';
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: lang === 'ar' ? 'تعال العب معنا!' : 'Come play with us!', url });
+        return;
+      }
+      throw new Error('no share');
+    } catch {
+      try {
+        await navigator.clipboard.writeText(url);
+        setInviteCopied(true);
+        setTimeout(() => setInviteCopied(false), 2000);
+      } catch {
+        window.prompt(lang === 'ar' ? 'انسخ رابط الدعوة:' : 'Copy the invite link:', url);
+      }
+    }
   };
 
   const copyInviteLink = () => {
@@ -260,9 +312,25 @@ export default function App() {
     return Math.max(0, Math.ceil((endsAt - nowMs) / 1000));
   }, [room?.gameState?.endsAt, nowMs]);
 
+  const lastTickRef = useRef(0);
+  useEffect(() => {
+    if (room?.phase === 'playing' && timeLeft > 0 && timeLeft <= 3 && lastTickRef.current !== timeLeft) {
+      lastTickRef.current = timeLeft;
+      sfx.tick();
+    }
+    if (timeLeft > 3) lastTickRef.current = 0;
+  }, [timeLeft, room?.phase]);
+
   const goToSection = (section) => {
     setDockSection(section);
     sfx.click();
+    if (section === 'leaderboard') {
+      setShowLeaderboard(true);
+      refreshLeaderboard();
+      document.querySelector('.workspace')?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (section === 'home' || section === 'games') setShowLeaderboard(false);
     if (section === 'home') {
       // On mobile the page scrolls on a different container than the stage,
       // so scroll every scrollable ancestor (and the window) back to the top.
@@ -490,8 +558,19 @@ export default function App() {
             <Globe size={17} />
           </button>
 
-          <button className="icon-btn" onClick={toggleMute} title="Toggle Sound">
-            {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+          <button className="pill" onClick={inviteFriends} title={t.inviteFriends}>
+            {inviteCopied ? <Check size={13} color="#57f287" /> : <Share2 size={13} />}
+            {inviteCopied ? t.inviteCopied : t.inviteFriends}
+          </button>
+
+          <button
+            className="icon-btn"
+            onClick={toggleMute}
+            title={muted ? t.soundOff : t.soundOn}
+            aria-label={muted ? t.soundOff : t.soundOn}
+            style={muted ? { color: '#f87171', borderColor: 'rgba(248,113,113,.6)' } : undefined}
+          >
+            {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
           </button>
         </div>
       </header>
@@ -541,6 +620,45 @@ export default function App() {
                   )}
                 </div>
               </div>
+
+              {showLeaderboard && (
+                <div className="panel" style={{ padding: 18 }}>
+                  <h2 style={{ fontSize: 20, marginBottom: 4 }}>{t.leaderboardTitle}</h2>
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 14 }}>{t.leaderboardSub}</p>
+                  {leaderboard.length === 0 ? (
+                    <p style={{ fontSize: 14, textAlign: 'center', padding: 12 }}>{t.leaderboardEmpty}</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {leaderboard.slice(0, 10).map((e, idx) => (
+                        <div
+                          key={e.id}
+                          className={`player-row ${e.id === myId ? 'me' : ''}`}
+                          style={{
+                            padding: '10px 14px',
+                            background: idx === 0 ? 'rgba(245,158,11,0.16)' : undefined,
+                            borderColor: idx === 0 ? 'rgba(245,158,11,0.45)' : undefined,
+                          }}
+                        >
+                          <span style={{ width: 30, fontSize: 17, fontWeight: 900 }}>
+                            {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
+                          </span>
+                          <div className="avatar" style={{ background: '#7c5cff' }}>
+                            {e.avatar ? <img src={`/.proxy/api/avatar/${e.id}/${e.avatar}`} alt={e.name} onError={(ev) => { ev.currentTarget.style.display = 'none'; }} /> : null}
+                            {(e.name || '?').slice(0, 1).toUpperCase()}
+                          </div>
+                          <div style={{ flex: 1, textAlign: 'start' }}>
+                            <div style={{ fontWeight: 800 }}>{e.name}{e.id === myId ? ` (${t.youBadge})` : ''}</div>
+                            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                              {e.gamesPlayed} {t.gamesPlayed} • {e.wins} {t.wins}
+                            </div>
+                          </div>
+                          <div style={{ fontWeight: 900, color: '#fbbf24' }}>{e.totalPoints.toLocaleString()} {t.points}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {isHost ? (
                 <form
@@ -658,7 +776,7 @@ export default function App() {
               </div>
 
               <div className="setup-grid">
-                {['trivia-clash', 'draw-guess', 'impostor-word', 'reaction-arena', 'code-breaker', 'pixel-reveal', 'guess-price', 'who-am-i'].includes(selectedGame.id) && (
+                {['trivia-clash', 'draw-guess', 'impostor-word', 'reaction-arena', 'code-breaker', 'pixel-reveal', 'guess-price', 'who-am-i', 'hidden-treasure'].includes(selectedGame.id) && (
                   <div className="setting-box">
                     <label>{t.rounds}</label>
                     <div className="chip-group">
@@ -795,6 +913,9 @@ export default function App() {
               )}
               {room.gameState.type === 'who-am-i' && (
                 <WhoAmIGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+              )}
+              {room.gameState.type === 'hidden-treasure' && (
+                <HiddenTreasureGame socket={socketRef.current} room={room} myId={myId} lang={lang} />
               )}
             </div>
           ) : room.phase === 'results' && room.lastResults ? (
@@ -947,6 +1068,7 @@ export default function App() {
           { id: 'home', label: lang === 'ar' ? 'الرئيسية' : 'Home', Icon: Home },
           { id: 'games', label: lang === 'ar' ? 'الألعاب' : 'Games', Icon: Gamepad2 },
           { id: 'players', label: lang === 'ar' ? 'اللاعبون' : 'Players', Icon: Users, badge: room?.players?.length || 0 },
+          { id: 'leaderboard', label: t.leaderboard, Icon: Trophy },
           { id: 'chat', label: lang === 'ar' ? 'الدردشة' : 'Chat', Icon: MessageCircle },
         ].map(({ id, label, Icon, badge }) => (
           <button

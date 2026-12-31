@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { Server as SocketIOServer } from 'socket.io';
 import { RoomManager } from './gameEngine.js';
+import { Leaderboard } from './leaderboard.js';
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env') });
 const __filename = fileURLToPath(import.meta.url);
@@ -65,7 +66,7 @@ async function authenticateJoin(socket, payload) {
   return discordUserFromToken(token);
 }
 
-export function createApp({ enableStatic = true } = {}) {
+export function createApp({ enableStatic = true, leaderboard = new Leaderboard() } = {}) {
   const app = express();
   const server = http.createServer(app);
   const io = new SocketIOServer(server, {
@@ -74,7 +75,7 @@ export function createApp({ enableStatic = true } = {}) {
     // Keep one canonical URL. Proxies should forward /.proxy/socket.io to /socket.io.
     path: '/socket.io',
   });
-  const rooms = new RoomManager(io);
+  const rooms = new RoomManager(io, leaderboard);
 
   app.use(cors());
   app.use(express.json({ limit: '32kb' }));
@@ -108,6 +109,10 @@ export function createApp({ enableStatic = true } = {}) {
     }
   }
   app.post(['/api/token', '/.proxy/api/token'], handleTokenExchange);
+  app.get(['/api/leaderboard', '/.proxy/api/leaderboard'], (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    return res.json({ ok: true, entries: leaderboard.top(20) });
+  });
 
   // Discord's Activity sandbox blocks direct cdn.discordapp.com images,
   // so serve player avatars through our own origin.
@@ -216,6 +221,7 @@ export function createApp({ enableStatic = true } = {}) {
     socket.on('chain:word', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitChainWord(room, userId, p.text); });
     socket.on('memory:press', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.pressMemoryPad(room, userId, p.pad); });
     socket.on('price:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPriceGuess(room, userId, p.value); });
+    socket.on('treasure:dig', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.digTreasure(room, userId, int(p.index)); });
     socket.on('who:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitWhoGuess(room, userId, p.text); });
     socket.on('disconnect', () => rooms.leaveRoom(socket));
   });
@@ -227,7 +233,7 @@ export function createApp({ enableStatic = true } = {}) {
       app.get('*', (req, res, next) => req.path.startsWith('/api/') || req.path.startsWith('/.proxy/') ? next() : res.sendFile(path.join(clientDist, 'index.html')));
     } else app.get('/', (_req, res) => res.send('ZZUE Activity Server running.'));
   }
-  return { app, server, io, rooms };
+  return { app, server, io, rooms, leaderboard };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
