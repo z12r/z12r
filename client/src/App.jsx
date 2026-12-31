@@ -782,7 +782,7 @@ export default function App() {
                       {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
                     </span>
                     <div className="avatar" style={{ background: p.color }}>
-                      {p.avatar ? <img src={p.avatar} alt={p.name} /> : p.name.slice(0, 1).toUpperCase()}
+                      {p.avatar ? <img src={p.avatar} alt={p.name} onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}{p.name.slice(0, 1).toUpperCase()}
                     </div>
                     <div style={{ flex: 1, textAlign: 'start', fontWeight: 800 }}>{p.name}</div>
                     <div style={{ textAlign: 'end' }}>
@@ -821,7 +821,7 @@ export default function App() {
                 .map((p) => (
                   <div key={p.id} className={`player-row ${p.id === myId ? 'me' : ''}`}>
                     <div className="avatar" style={{ background: p.color }}>
-                      {p.avatar ? <img src={p.avatar} alt={p.name} /> : p.name.slice(0, 1).toUpperCase()}
+                      {p.avatar ? <img src={p.avatar} alt={p.name} onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}{p.name.slice(0, 1).toUpperCase()}
                     </div>
                     <div className="player-info">
                       <div className="player-name">

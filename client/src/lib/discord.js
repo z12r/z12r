@@ -109,7 +109,7 @@ export async function initDiscordSession() {
 
   const u = auth.user;
   // Served via our server: the Activity sandbox blocks direct Discord CDN images.
-  const avatarUrl = u.avatar ? `/api/avatar/${u.id}/${u.avatar}` : null;
+  const avatarUrl = u.avatar ? `/.proxy/api/avatar/${u.id}/${u.avatar}` : null;
 
   return {
     mode: 'discord',
