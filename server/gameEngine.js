@@ -65,11 +65,10 @@ export class RoomManager {
   awardLeaderboard(room, ranking) {
     if (!this.leaderboard || room.matchAwarded) return;
     room.matchAwarded = true;
-    try {
-      this.leaderboard.awardMatch(room.currentMatchId || this.newMatchId(room), ranking);
-    } catch (error) {
-      console.error('[ZZUE Activity] leaderboard award:', error.message);
-    }
+    // Fire-and-forget: Postgres award must never block or break game flow.
+    Promise.resolve()
+      .then(() => this.leaderboard.awardMatchAsync(room.currentMatchId || this.newMatchId(room), ranking))
+      .catch((error) => console.error('[ZZUE Activity] leaderboard award:', error.message));
   }
 
   getOrCreateRoom(roomId) {

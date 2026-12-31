@@ -1,22 +1,37 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { neon } from '@neondatabase/serverless';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_FILE = process.env.LEADERBOARD_FILE
   || path.resolve(__dirname, 'data', 'leaderboard.json');
 const MAX_REMEMBERED_MATCHES = 500;
 
-// Cumulative leaderboard persisted to a JSON file on the server's disk.
-// NOTE: on Render's free tier the filesystem is ephemeral, so this file is
-// wiped on redeploy/restart. Persistence is best-effort until a persistent
-// disk or external database is attached.
+// Cumulative leaderboard.
+//
+// Persistence modes:
+// - DATABASE_URL set (e.g. a free Neon Postgres project): entries and
+//   awarded match ids live in Postgres, so the leaderboard is truly
+//   permanent across Render redeploys/restarts.
+// - No DATABASE_URL: JSON file on disk (local dev / tests). On Render's
+//   free tier that file is ephemeral and resets on redeploy/restart.
 export class Leaderboard {
-  constructor(filePath = DEFAULT_FILE) {
-    this.filePath = filePath;
+  // new Leaderboard()            -> DATABASE_URL ? Postgres : default file
+  // new Leaderboard(filePath)    -> file mode (tests / local)
+  // new Leaderboard(null, {sql}) -> injected SQL client (tests)
+  constructor(filePath = null, { databaseUrl = process.env.DATABASE_URL, sql = null } = {}) {
+    this.sql = sql || (!filePath && databaseUrl ? neon(databaseUrl) : null);
+    this.mode = this.sql ? 'postgres' : 'file';
+    this.schemaReady = null;
+    this.filePath = filePath || DEFAULT_FILE;
     this.entries = new Map(); // userId -> {id,name,avatar,totalPoints,gamesPlayed,wins,updatedAt}
     this.awardedMatchIds = [];
-    this.load();
+    if (this.mode === 'file') this.load();
+  }
+
+  get persistent() {
+    return this.mode === 'postgres';
   }
 
   load() {
@@ -51,31 +66,50 @@ export class Leaderboard {
     }
   }
 
-  // ranking: [{id, name, avatar, isBot, matchScore}]
-  // Returns true if the match was counted, false if it was a duplicate.
-  awardMatch(matchId, ranking) {
-    if (!matchId || !Array.isArray(ranking)) return false;
-    if (this.awardedMatchIds.includes(matchId)) return false;
+  // Shared validation/normalization. Returns null when the match must not
+  // count (anti-farming: solo / bot-only matches need 2+ real humans).
+  normalizeRanking(ranking) {
+    if (!Array.isArray(ranking)) return null;
     const humans = ranking.filter(
       (p) => p && !p.isBot && typeof p.id === 'string' && /^\d{5,25}$/.test(p.id),
     );
-    // Anti-farming: solo / bot-only matches never count. Need 2+ real humans.
-    if (humans.length < 2) return false;
+    if (humans.length < 2) return null;
     const best = Math.max(...humans.map((p) => Number(p.matchScore) || 0));
-    for (const p of humans) {
-      const points = Math.max(0, Number(p.matchScore) || 0);
-      const existing = this.entries.get(p.id) || {
-        id: p.id, name: '', avatar: null, totalPoints: 0, gamesPlayed: 0, wins: 0, updatedAt: 0,
-      };
-      existing.name = String(p.name || existing.name || 'لاعب').slice(0, 24);
-      // avatar may arrive as a raw hash or a proxied URL; keep only the hash.
+    return humans.map((p) => {
+      const points = Math.max(0, Math.floor(Number(p.matchScore) || 0));
       const hash = typeof p.avatar === 'string'
         ? (p.avatar.match(/(a_)?[a-f0-9]{16,64}/i)?.[0] || null)
         : null;
-      if (hash) existing.avatar = hash;
-      existing.totalPoints += points;
+      return {
+        id: p.id,
+        name: String(p.name || 'لاعب').slice(0, 24),
+        avatar: hash,
+        points,
+        win: best > 0 && points === best ? 1 : 0,
+      };
+    });
+  }
+
+  // ranking: [{id, name, avatar, isBot, matchScore}]
+  // Returns true if the match was counted, false if duplicate / not counted.
+  // Synchronous file-mode award (kept for tests and local dev).
+  awardMatch(matchId, ranking) {
+    if (this.mode !== 'file') {
+      throw new Error('awardMatch is file-mode only; use awardMatchAsync with Postgres');
+    }
+    if (!matchId) return false;
+    if (this.awardedMatchIds.includes(matchId)) return false;
+    const players = this.normalizeRanking(ranking);
+    if (!players) return false;
+    for (const p of players) {
+      const existing = this.entries.get(p.id) || {
+        id: p.id, name: '', avatar: null, totalPoints: 0, gamesPlayed: 0, wins: 0, updatedAt: 0,
+      };
+      existing.name = p.name || existing.name;
+      if (p.avatar) existing.avatar = p.avatar;
+      existing.totalPoints += p.points;
       existing.gamesPlayed += 1;
-      if (best > 0 && points === best) existing.wins += 1;
+      existing.wins += p.win;
       existing.updatedAt = Date.now();
       this.entries.set(p.id, existing);
     }
@@ -99,5 +133,77 @@ export class Leaderboard {
         gamesPlayed: e.gamesPlayed,
         wins: e.wins,
       }));
+  }
+
+  async ensureSchema() {
+    if (!this.schemaReady) {
+      this.schemaReady = (async () => {
+        await this.sql`
+          CREATE TABLE IF NOT EXISTS leaderboard_entries (
+            user_id text PRIMARY KEY,
+            name text NOT NULL DEFAULT '',
+            avatar text,
+            points bigint NOT NULL DEFAULT 0,
+            games int NOT NULL DEFAULT 0,
+            wins int NOT NULL DEFAULT 0,
+            updated_at timestamptz NOT NULL DEFAULT now()
+          )`;
+        await this.sql`
+          CREATE TABLE IF NOT EXISTS leaderboard_matches (
+            match_id text PRIMARY KEY,
+            created_at timestamptz NOT NULL DEFAULT now()
+          )`;
+      })().catch((error) => {
+        this.schemaReady = null; // allow retry on next call
+        throw error;
+      });
+    }
+    return this.schemaReady;
+  }
+
+  // Async award used by the game engine in both modes.
+  async awardMatchAsync(matchId, ranking) {
+    if (this.mode === 'file') return this.awardMatch(matchId, ranking);
+    if (!matchId) return false;
+    const players = this.normalizeRanking(ranking);
+    if (!players) return false;
+    await this.ensureSchema();
+    // Claim the match first: no inserted row means it was already counted.
+    const claimed = await this.sql`
+      INSERT INTO leaderboard_matches (match_id) VALUES (${matchId})
+      ON CONFLICT (match_id) DO NOTHING
+      RETURNING match_id`;
+    if (!claimed || claimed.length === 0) return false;
+    for (const p of players) {
+      await this.sql`
+        INSERT INTO leaderboard_entries (user_id, name, avatar, points, games, wins, updated_at)
+        VALUES (${p.id}, ${p.name}, ${p.avatar}, ${p.points}, 1, ${p.win}, now())
+        ON CONFLICT (user_id) DO UPDATE SET
+          name = EXCLUDED.name,
+          avatar = COALESCE(EXCLUDED.avatar, leaderboard_entries.avatar),
+          points = leaderboard_entries.points + EXCLUDED.points,
+          games = leaderboard_entries.games + 1,
+          wins = leaderboard_entries.wins + EXCLUDED.wins,
+          updated_at = now()`;
+    }
+    return true;
+  }
+
+  async topAsync(limit = 20) {
+    if (this.mode === 'file') return this.top(limit);
+    await this.ensureSchema();
+    const rows = await this.sql`
+      SELECT user_id, name, avatar, points, games, wins
+      FROM leaderboard_entries
+      ORDER BY points DESC, wins DESC, updated_at ASC
+      LIMIT ${limit}`;
+    return rows.map((r) => ({
+      id: r.user_id,
+      name: r.name,
+      avatar: r.avatar || null,
+      totalPoints: Number(r.points) || 0,
+      gamesPlayed: Number(r.games) || 0,
+      wins: Number(r.wins) || 0,
+    }));
   }
 }

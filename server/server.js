@@ -83,6 +83,7 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     ok: true,
     bot: 'ZZUE',
     discordConfigured: Boolean((process.env.DISCORD_CLIENT_ID || process.env.VITE_DISCORD_CLIENT_ID) && process.env.DISCORD_CLIENT_SECRET),
+    leaderboardPersistent: leaderboard.persistent,
   }));
   app.get(['/api/config', '/.proxy/api/config'], (_req, res) => res.json({
     clientId: process.env.DISCORD_CLIENT_ID || process.env.VITE_DISCORD_CLIENT_ID || '',
@@ -109,9 +110,14 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     }
   }
   app.post(['/api/token', '/.proxy/api/token'], handleTokenExchange);
-  app.get(['/api/leaderboard', '/.proxy/api/leaderboard'], (_req, res) => {
+  app.get(['/api/leaderboard', '/.proxy/api/leaderboard'], async (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    return res.json({ ok: true, entries: leaderboard.top(20) });
+    try {
+      return res.json({ ok: true, persistent: leaderboard.persistent, entries: await leaderboard.topAsync(20) });
+    } catch (error) {
+      console.error('[ZZUE Activity] leaderboard read:', error.message);
+      return res.status(502).json({ ok: false, error: 'Leaderboard unavailable', entries: [] });
+    }
   });
 
   // Discord's Activity sandbox blocks direct cdn.discordapp.com images,

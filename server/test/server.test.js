@@ -247,6 +247,53 @@ test('leaderboard awards a match once, skips bots, and persists', () => {
   assert.equal(reloaded.awardMatch('match-1', ranking), false);
 });
 
+
+test('leaderboard uses Postgres when a SQL client is provided', async () => {
+  const matches = new Set();
+  const entries = new Map();
+  const queries = [];
+  // Minimal fake of the Neon tagged-template SQL client.
+  const sql = async (strings, ...values) => {
+    const q = strings.join('?');
+    queries.push(q);
+    if (q.includes('CREATE TABLE')) return [];
+    if (q.includes('INSERT INTO leaderboard_matches')) {
+      if (matches.has(values[0])) return [];
+      matches.add(values[0]);
+      return [{ match_id: values[0] }];
+    }
+    if (q.includes('INSERT INTO leaderboard_entries')) {
+      const [id, name, avatar, points, win] = values;
+      const e = entries.get(id) || { user_id: id, name, avatar, points: 0, games: 0, wins: 0 };
+      e.name = name; if (avatar) e.avatar = avatar;
+      e.points += points; e.games += 1; e.wins += win;
+      entries.set(id, e);
+      return [];
+    }
+    if (q.includes('FROM leaderboard_entries')) {
+      return [...entries.values()].sort((a, b) => b.points - a.points).slice(0, values[0]);
+    }
+    throw new Error(`unexpected query: ${q}`);
+  };
+  const lb = new Leaderboard(null, { sql });
+  assert.equal(lb.mode, 'postgres');
+  assert.equal(lb.persistent, true);
+  const ranking = [
+    { id: '111111111111111111', name: 'Firas', avatar: null, isBot: false, matchScore: 200 },
+    { id: '222222222222222222', name: 'Guest', avatar: null, isBot: false, matchScore: 50 },
+  ];
+  assert.equal(await lb.awardMatchAsync('pg-match-1', ranking), true);
+  assert.equal(await lb.awardMatchAsync('pg-match-1', ranking), false); // dedupe via match table
+  assert.equal(await lb.awardMatchAsync('pg-match-solo', [ranking[0]]), false); // anti-farming
+  const top = await lb.topAsync(20);
+  assert.equal(top.length, 2);
+  assert.deepEqual(
+    { name: top[0].name, totalPoints: top[0].totalPoints, gamesPlayed: top[0].gamesPlayed, wins: top[0].wins },
+    { name: 'Firas', totalPoints: 200, gamesPlayed: 1, wins: 1 },
+  );
+  assert.ok(queries.some((q) => q.includes('leaderboard_entries')));
+});
+
 test('hidden treasure never leaks positions before digging and awards team points', () => {
   const rooms = manager();
   rooms.joinRoom(fakeSocket('s1'), { roomId: 'treasure', user: { id: '111111111111111111', name: 'A' } });

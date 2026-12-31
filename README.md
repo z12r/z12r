@@ -59,3 +59,14 @@ cloudflared tunnel --url http://localhost:3001
 - [Node.js](https://nodejs.org/)
 - [إرشاد Zod الأمني GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)
 - [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+## لوحة الصدارة الدائمة (Neon Postgres)
+
+بدون قاعدة بيانات تُحفظ الصدارة في ملف على قرص Render المؤقت وتتصفر مع كل نشر أو إعادة تشغيل. لجعلها دائمة:
+
+1. أنشئ حسابًا مجانيًا في [Neon](https://neon.tech) وأنشئ مشروع Postgres جديدًا (الخطة المجانية تكفي).
+2. انسخ رابط الاتصال (Connection string) من لوحة Neon — يبدأ بـ `postgresql://`.
+3. في Render: افتح خدمة `zzue-activity` ثم **Environment** وأضف متغيرًا باسم `DATABASE_URL` وقيمته رابط الاتصال، ثم احفظ وأعد النشر (Deploy).
+4. بعد النشر افتح `https://zzue-activity.onrender.com/api/health` وتأكد أن `leaderboardPersistent` صارت `true`. الجداول (`leaderboard_entries` و`leaderboard_matches`) تُنشأ تلقائيًا عند أول استخدام.
+
+لا تضع رابط الاتصال في Git أو في المحادثات أبدًا؛ مكانه الوحيد إعدادات بيئة Render (أو `.env` المحلي).
