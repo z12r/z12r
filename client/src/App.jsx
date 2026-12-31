@@ -25,6 +25,8 @@ import {
   Send,
   Sparkles,
   CheckCircle2,
+  Home,
+  MessageCircle,
 } from 'lucide-react';
 import { initDiscordSession, getSocketPath } from './lib/discord.js';
 import { TEXT } from './lib/i18n.js';
@@ -66,6 +68,7 @@ export default function App() {
   const [serverUserId, setServerUserId] = useState(null);
   const [floatingReactions, setFloatingReactions] = useState([]);
   const [nowMs, setNowMs] = useState(Date.now());
+  const [dockSection, setDockSection] = useState('home');
 
   // Join modal state (browser preview only)
   const [joinName, setJoinName] = useState('');
@@ -73,6 +76,10 @@ export default function App() {
 
   const socketRef = useRef(null);
   const chatEndRef = useRef(null);
+  const stageRef = useRef(null);
+  const gamesRef = useRef(null);
+  const playersRef = useRef(null);
+  const chatInputRef = useRef(null);
 
   const t = TEXT[lang];
 
@@ -221,6 +228,18 @@ export default function App() {
     if (!endsAt) return 0;
     return Math.max(0, Math.ceil((endsAt - nowMs) / 1000));
   }, [room?.gameState?.endsAt, nowMs]);
+
+  const goToSection = (section) => {
+    setDockSection(section);
+    sfx.click();
+    if (section === 'home') stageRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    if (section === 'games') gamesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (section === 'players') playersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (section === 'chat') {
+      chatInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => chatInputRef.current?.focus(), 350);
+    }
+  };
 
   const handleSendChat = (e) => {
     e.preventDefault();
@@ -444,7 +463,7 @@ export default function App() {
 
       {/* Main Content + Sidebar */}
       <div className="workspace">
-        <main className="stage">
+        <main className="stage" ref={stageRef}>
           {!room ? (
             <div className="panel" style={{ textAlign: 'center', margin: 'auto', padding: 36 }}>
               <h3>{kickedNotice ? t.kickedNotice : lang === 'ar' ? 'جارٍ الاتصال بغرفة ZZUE...' : 'Connecting to ZZUE Lobby...'}</h3>
@@ -483,7 +502,7 @@ export default function App() {
               </div>
 
               {/* Organized Category Tabs */}
-              <div className="tabs-row">
+              <div className="tabs-row" ref={gamesRef}>
                 {[
                   { id: 'all', label: `${t.catAll} (${room.catalog.length})` },
                   { id: 'party', label: t.catParty },
@@ -505,12 +524,12 @@ export default function App() {
 
               {/* Games Cards Grid */}
               <div className="games-grid">
-                {filteredCatalog.map((game) => {
+                {filteredCatalog.map((game, gameIndex) => {
                   const Icon = GAME_ICONS[game.id] || Sparkles;
                   return (
                     <div
                       key={game.id}
-                      className="game-card"
+                      className={`game-card ${category === 'all' && gameIndex === 0 ? 'game-card-featured' : ''} ${category === 'all' && gameIndex === 3 ? 'game-card-wide' : ''}`}
                       style={{ '--card-accent': game.accent }}
                     >
                       <div className="game-card-top">
@@ -739,7 +758,7 @@ export default function App() {
         </main>
 
         {/* Right/End Sidebar: Players Leaderboard + Quick Chat */}
-        <aside className="sidebar">
+        <aside className="sidebar" ref={playersRef}>
           <div className="side-section">
             <div className="side-header">
               <span>{t.playersPanel}</span>
@@ -822,6 +841,7 @@ export default function App() {
 
             <form className="chat-form" onSubmit={handleSendChat}>
               <input
+                ref={chatInputRef}
                 className="input"
                 value={chatText}
                 onChange={(e) => setChatText(e.target.value)}
@@ -835,6 +855,27 @@ export default function App() {
           </div>
         </aside>
       </div>
+
+      {/* Floating bottom dock menu (violet futuristic design) */}
+      <nav className="dock-menu" aria-label={lang === 'ar' ? 'القائمة الرئيسية' : 'Main menu'}>
+        {[
+          { id: 'home', label: lang === 'ar' ? 'الرئيسية' : 'Home', Icon: Home },
+          { id: 'games', label: lang === 'ar' ? 'الألعاب' : 'Games', Icon: Gamepad2 },
+          { id: 'players', label: lang === 'ar' ? 'اللاعبون' : 'Players', Icon: Users, badge: room?.players?.length || 0 },
+          { id: 'chat', label: lang === 'ar' ? 'الدردشة' : 'Chat', Icon: MessageCircle },
+        ].map(({ id, label, Icon, badge }) => (
+          <button
+            key={id}
+            className={`dock-item ${dockSection === id ? 'active' : ''}`}
+            onClick={() => goToSection(id)}
+            aria-current={dockSection === id ? 'page' : undefined}
+          >
+            <Icon size={18} />
+            <span>{label}</span>
+            {badge > 0 && <span className="dock-badge">{badge}</span>}
+          </button>
+        ))}
+      </nav>
 
       {/* Live Floating Reactions */}
       <div className="floating-reactions">
