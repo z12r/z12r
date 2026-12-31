@@ -2418,3 +2418,20 @@ html, body, #root {
   .workspace { overflow: visible !important; }
   .game-card { contain: none; }
 }
+
+/* Mobile scroll, final: fixed-height shell, workspace is the scroller. */
+@media (max-width: 900px) {
+  html, body, #root { height: 100% !important; overflow: hidden !important; }
+  .app-shell { height: 100dvh !important; min-height: 0 !important; display: flex; flex-direction: column; }
+  .workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: block;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+  }
+  .stage, .sidebar, .game-card { touch-action: pan-y; }
+}
