@@ -2337,3 +2337,14 @@ html, body, #root {
   }
   .stage, .sidebar, .game-card { touch-action: auto !important; }
 }
+
+/* Topbar mobile fix: no overlap with hero */
+@media (max-width: 900px) {
+  .topbar { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+  .brand { min-width: 0; flex: 1 1 auto; }
+  .brand-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55vw; }
+  .brand-sub { display: none; }
+  .topbar-meta { flex-wrap: nowrap; gap: 6px; margin-inline-start: auto; }
+  .topbar-meta .pill-room, .topbar-meta .pill-live, .topbar-meta .pill-preview { display: none !important; }
+  .topbar-meta .pill { white-space: nowrap; font-size: 12px; padding: 7px 10px; }
+}

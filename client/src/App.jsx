@@ -589,7 +589,7 @@ export default function App() {
           )}
 
           {room && (
-            <span className="pill" title={t.roomCode}>{t.roomCode}: {room.roomId}</span>
+            <span className="pill pill-room" title={t.roomCode}>{t.roomCode}: {room.roomId}</span>
           )}
 
           <button
