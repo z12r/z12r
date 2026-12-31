@@ -2361,3 +2361,15 @@ html, body, #root {
   background: linear-gradient(115deg, rgba(37,99,235,.28), rgba(124,92,255,.3), rgba(232,79,192,.26));
   color: #ede9ff; font-size: 13.5px; font-weight: 800;
 }
+
+/* Mobile scroll performance: heavy blur/shadows cause ghosting while
+   scrolling in the Discord mobile webview, so flatten them on small screens. */
+@media (max-width: 900px) {
+  .game-card, .panel, .sidebar, .topbar, .dock-menu, .join-showcase-card, .join-panel {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .game-card { box-shadow: 0 8px 24px rgba(2,0,24,.45); }
+  .game-card:hover { transform: none; }
+  .stage, .sidebar { -webkit-overflow-scrolling: touch; }
+}
