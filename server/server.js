@@ -15,14 +15,25 @@ const __dirname = path.dirname(__filename);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const int = (value) => Number.isInteger(value) ? value : null;
-const DRAW_MAX_POINTS = 256;
-const DRAW_MAX_STROKES = 600;
-const DRAW_MAX_PAYLOAD_BYTES = 16 * 1024;
+const DRAW_MAX_POINTS = 2000;
+const DRAW_CHUNK_POINTS = 200;
+const DRAW_MAX_STROKES = 1200;
+const DRAW_MAX_PAYLOAD_BYTES = 96 * 1024;
 const DRAW_PREVIEW_LIMIT = 30;
 const DRAW_PREVIEW_WINDOW_MS = 1000;
 const SAFE_DRAW_COLORS = new Set(['#111827', '#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#ffffff']);
 
-function validateDrawStroke(raw) {
+export function splitDrawStroke(stroke) {
+  if (!stroke || stroke.points.length <= DRAW_CHUNK_POINTS) return [stroke];
+  const chunks = [];
+  for (let i = 0; i < stroke.points.length; i += DRAW_CHUNK_POINTS - 1) {
+    chunks.push({ color: stroke.color, size: stroke.size, points: stroke.points.slice(i, i + DRAW_CHUNK_POINTS) });
+    if (i + DRAW_CHUNK_POINTS >= stroke.points.length) break;
+  }
+  return chunks;
+}
+
+export function validateDrawStroke(raw) {
   if (!isObject(raw) || !Array.isArray(raw.points) || raw.points.length < 1 || raw.points.length > DRAW_MAX_POINTS) return null;
   const color = typeof raw.color === 'string' && SAFE_DRAW_COLORS.has(raw.color.toLowerCase()) ? raw.color.toLowerCase() : null;
   const size = raw.size;
@@ -34,6 +45,7 @@ function validateDrawStroke(raw) {
   });
   if (points.some((point) => point === null)) return null;
   const safeStroke = { color, size, points };
+  if (raw.delta === true) safeStroke.delta = true;
   if (Buffer.byteLength(JSON.stringify(safeStroke), 'utf8') > DRAW_MAX_PAYLOAD_BYTES) return null;
   return safeStroke;
 }
@@ -288,14 +300,18 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       if (!stroke) return rejectDraw('invalid_stroke');
       socket.to(room.roomId).emit('draw:preview', { ...stroke, id: `${socket.id}-active` });
     });
-    guarded('draw:stroke', 120, 10000, (raw) => {
+    socket.on('draw:stroke', (raw) => {
+      if (!socketAllow('draw:stroke', 240, 10000)) return rejectDraw('stroke_rate_limited');
       const { room, userId } = getCtx(); const gs = room?.gameState;
       if (!gs || gs.type !== 'draw-guess' || gs.subPhase !== 'drawing' || gs.artistId !== userId) return rejectDraw('not_active_artist');
       const safeStroke = validateDrawStroke(raw);
       if (!safeStroke) return rejectDraw('invalid_stroke');
-      gs.strokes.push(safeStroke);
+      const chunks = splitDrawStroke(safeStroke);
+      for (const chunk of chunks) {
+        gs.strokes.push(chunk);
+        socket.to(room.roomId).emit('draw:stroke', chunk);
+      }
       if (gs.strokes.length > DRAW_MAX_STROKES) gs.strokes = gs.strokes.slice(-DRAW_MAX_STROKES);
-      socket.to(room.roomId).emit('draw:stroke', safeStroke);
       socket.to(room.roomId).emit('draw:preview', { id: `${socket.id}-active`, color: safeStroke.color, size: safeStroke.size, points: [] });
       socket.to(room.roomId).emit('draw:preview_remove', { id: `${socket.id}-active` });
     });

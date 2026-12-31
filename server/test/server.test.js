@@ -638,3 +638,254 @@ test('leaderboard negative points subtract with floor at zero', () => {
   assert.equal(top.find((e) => e.name === 'A').totalPoints, 70);
   assert.equal(top.find((e) => e.name === 'B').totalPoints, 0);
 });
+
+// ---- Third-audit fix regression tests ----
+import { validateDrawStroke, splitDrawStroke } from '../server.js';
+
+test('long draw stroke (1000 points) validates and splits without loss', () => {
+  const points = Array.from({ length: 1000 }, (_, i) => ({ x: (i % 100) / 100, y: Math.floor(i / 100) / 10 }));
+  const stroke = validateDrawStroke({ color: '#ef4444', size: 6, points });
+  assert.ok(stroke);
+  assert.equal(stroke.points.length, 1000);
+  const chunks = splitDrawStroke(stroke);
+  assert.ok(chunks.length >= 5);
+  assert.ok(chunks.every((c) => c.points.length <= 200));
+  // Reassembled (dropping overlap point) equals the original.
+  const joined = chunks.flatMap((c, i) => (i === 0 ? c.points : c.points.slice(1)));
+  assert.deepEqual(joined, points);
+  assert.equal(validateDrawStroke({ color: '#ef4444', size: 6, points: Array(2001).fill({ x: 0, y: 0 }) }), null);
+});
+
+test('anti-farm: quick rematch blocked with notice, full-length match always counts', async () => {
+  let awards = 0;
+  const lb = { persistent: true, awardMatchAsync: async () => { awards += 1; return true; } };
+  const rooms = new RoomManager({ to() { return { emit() {} }; } }, lb);
+  const { room } = roomWith(rooms, 'farm', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  const ranking = [
+    { id: '11111', name: 'A', isBot: false, matchScore: 100 },
+    { id: '22222', name: 'B', isBot: false, matchScore: 0 },
+  ];
+  room.phase = 'results';
+  room.matchStartedAt = Date.now() - 20000; // full-length match
+  assert.equal(await rooms.awardLeaderboard(room, ranking), true);
+  // Immediate short rematch: blocked + notice.
+  rooms.newMatchId(room);
+  room.matchStartedAt = Date.now() - 3000;
+  assert.equal(await rooms.awardLeaderboard(room, ranking), false);
+  assert.equal(room.leaderboardNotice.code, 'cooldown');
+  assert.equal(awards, 1);
+  // But a full-length rematch right after still counts (legit play).
+  rooms.newMatchId(room);
+  room.matchStartedAt = Date.now() - 16000;
+  assert.equal(await rooms.awardLeaderboard(room, ranking), true);
+  assert.equal(awards, 2);
+  assert.equal(room.leaderboardNotice, null);
+});
+
+test('leaderboard write failure retries and only marks awarded after success', async () => {
+  let attempts = 0;
+  const lb = {
+    persistent: true,
+    awardMatchAsync: async () => {
+      attempts += 1;
+      if (attempts < 3) throw new Error('neon down');
+      return true;
+    },
+  };
+  const rooms = new RoomManager({ to() { return { emit() {} }; } }, lb);
+  const { room } = roomWith(rooms, 'retry', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  room.phase = 'results';
+  room.matchStartedAt = Date.now() - 20000;
+  const ranking = [
+    { id: '11111', name: 'A', isBot: false, matchScore: 10 },
+    { id: '22222', name: 'B', isBot: false, matchScore: 5 },
+  ];
+  assert.equal(await rooms.awardLeaderboard(room, ranking), true);
+  assert.equal(attempts, 3);
+  assert.equal(room.matchAwarded, true);
+});
+
+test('kicked mid-match participant is excluded from results and leaderboard', async () => {
+  const awarded = [];
+  const lb = { persistent: true, awardMatchAsync: async (id, ranking) => { awarded.push(ranking.map((r) => r.id)); return true; } };
+  const rooms = new RoomManager({ to() { return { emit() {} }; } }, lb);
+  const { room } = roomWith(rooms, 'kickmid', [
+    { id: '11111', name: 'A' }, { id: '22222', name: 'B' }, { id: '33333', name: 'C' },
+  ]);
+  rooms.selectGame(room, '11111', 'trivia-clash');
+  rooms.startGame(room, '11111');
+  room.gameState.matchScores['33333'] = 500;
+  assert.equal(rooms.kickPlayer(room, '11111', '33333').ok, true);
+  assert.equal(room.matchParticipants.has('33333'), false);
+  room.matchStartedAt = Date.now() - 20000;
+  rooms.finishGame(room, room.gameState.matchScores);
+  assert.deepEqual(room.lastResults.ranking.map((r) => r.id).sort(), ['11111', '22222']);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(awarded[0].sort(), ['11111', '22222']);
+  rooms.clearTimers(room);
+});
+
+test('draw and impostor words never repeat in a room until bank exhausted', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'norepeat', [
+    { id: '11111', name: 'A' }, { id: '22222', name: 'B' }, { id: '33333', name: 'C' },
+  ]);
+  const seenDraw = new Set();
+  for (let i = 0; i < 20; i += 1) {
+    const w = rooms.pickVariant(room, 'draw-word', () => ({ ar: `w${Math.floor(Math.random() * 72)}` }), (x) => x.ar);
+    assert.equal(seenDraw.has(w.ar), false);
+    seenDraw.add(w.ar);
+  }
+  // Real banks via game init paths:
+  rooms.selectGame(room, '11111', 'draw-guess');
+  rooms.startGame(room, '11111');
+  const choices1 = room.gameState.wordChoices.map((w) => w.ar);
+  rooms.clearTimers(room);
+  rooms.nextDrawRound(room);
+  const choices2 = room.gameState.wordChoices.map((w) => w.ar);
+  assert.equal(new Set([...choices1, ...choices2]).size, 6);
+  rooms.clearTimers(room);
+  rooms.backToLobby(room, '11111');
+  rooms.selectGame(room, '11111', 'impostor-word');
+  rooms.startGame(room, '11111');
+  const imp1 = room.gameState.wordObj.wordAr;
+  rooms.clearTimers(room);
+  rooms.nextImpostorRound(room);
+  assert.notEqual(room.gameState.wordObj.wordAr, imp1);
+  rooms.clearTimers(room);
+  assert.equal(isDictionaryWord('خباز'), true);
+  assert.equal(isDictionaryWord('نجار'), true);
+});
+
+test('never-repeat: many rounds of every game in one room have zero repeats', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'never', [
+    { id: '11111', name: 'A' }, { id: '22222', name: 'B' }, { id: '33333', name: 'C' },
+  ]);
+  room.matchParticipants = new Set(['11111', '22222', '33333']);
+  room.phase = 'playing';
+  const uniq = (arr, label) => assert.equal(new Set(arr).size, arr.length, label);
+
+  // Draw choices: 60 rounds x 3 choices, all distinct words.
+  rooms.initDrawGuess(room);
+  const drawSeen = [];
+  for (let i = 0; i < 60; i += 1) {
+    room.gameState.round = 0; room.gameState.totalRounds = 999;
+    rooms.nextDrawRound(room);
+    drawSeen.push(...room.gameState.wordChoices.map((w) => w.ar));
+    rooms.clearTimers(room);
+  }
+  uniq(drawSeen, 'draw words repeat');
+
+  // Impostor: 60 rounds distinct.
+  rooms.initImpostorWord(room);
+  const impSeen = [];
+  for (let i = 0; i < 60; i += 1) {
+    room.gameState.round = 0; room.gameState.totalRounds = 999;
+    rooms.nextImpostorRound(room);
+    impSeen.push(room.gameState.wordObj.wordAr);
+    rooms.clearTimers(room);
+  }
+  uniq(impSeen, 'impostor words repeat');
+
+  // Code-breaker: 100 codes distinct.
+  rooms.initCodeBreaker(room);
+  const codeSeen = [];
+  for (let i = 0; i < 100; i += 1) {
+    room.gameState.round = 0; room.gameState.totalRounds = 999;
+    rooms.nextCodeRound(room);
+    codeSeen.push(room.gameState.code.join(','));
+    rooms.clearTimers(room);
+  }
+  uniq(codeSeen, 'codes repeat');
+
+  // Pixel: 80 rounds distinct scenes/variants.
+  rooms.initPixelReveal(room);
+  const pixelSeen = [];
+  for (let i = 0; i < 80; i += 1) {
+    room.gameState.round = 0; room.gameState.totalRounds = 999;
+    rooms.nextPixelRound(room);
+    const gs = room.gameState;
+    pixelSeen.push(`${gs.scene.ar}|${gs.modifier.id}|${gs.flip}|${gs.sceneCount}`);
+    rooms.clearTimers(room);
+  }
+  uniq(pixelSeen, 'pixel repeats');
+  // First 72 are distinct scenes.
+  uniq(pixelSeen.slice(0, 71).map((s) => s.split('|')[0]), 'pixel scenes repeat early');
+
+  // Price: 80 rounds distinct product/price.
+  rooms.initGuessPrice(room);
+  const priceSeen = [];
+  for (let i = 0; i < 80; i += 1) {
+    room.gameState.round = 0; room.gameState.totalRounds = 999;
+    rooms.nextPriceRound(room);
+    priceSeen.push(`${room.gameState.product.ar}|${room.gameState.price}`);
+    rooms.clearTimers(room);
+  }
+  uniq(priceSeen, 'price repeats');
+
+  // Who-am-I: 60 rounds distinct entry/variant.
+  rooms.initWhoAmI(room);
+  const whoSeen = [];
+  for (let i = 0; i < 60; i += 1) {
+    room.gameState.round = 0; room.gameState.totalRounds = 999;
+    rooms.nextWhoRound(room);
+    whoSeen.push(`${room.gameState.entry.ar}|${room.gameState.clueOrder.join('')}`);
+    rooms.clearTimers(room);
+  }
+  uniq(whoSeen, 'who repeats');
+
+  // Treasure layouts: 100 distinct.
+  rooms.initHiddenTreasure(room);
+  const layoutSeen = [];
+  for (let i = 0; i < 100; i += 1) {
+    room.gameState.round = 0; room.gameState.totalRounds = 999;
+    rooms.nextTreasureRound(room);
+    layoutSeen.push(`${[...room.gameState.treasures].sort((a, b) => a - b)}|${[...room.gameState.bombs].sort((a, b) => a - b)}`);
+    rooms.clearTimers(room);
+  }
+  uniq(layoutSeen, 'treasure layouts repeat');
+
+  // Reaction color+delay: 84 rounds distinct.
+  rooms.initReactionArena(room);
+  const reactionSeen = [];
+  for (let i = 0; i < 84; i += 1) {
+    room.gameState.round = 0; room.gameState.totalRounds = 999;
+    rooms.nextReactionRound(room);
+    reactionSeen.push([...rooms.usedSet(room, 'reaction-round')].pop());
+    rooms.clearTimers(room);
+  }
+  uniq(reactionSeen, 'reaction repeats');
+
+  // Memory sequences: track keys across matches.
+  const seqSeen = [];
+  for (let m = 0; m < 10; m += 1) {
+    rooms.initMemorySequence(room);
+    for (let i = 0; i < 5; i += 1) {
+      seqSeen.push(room.gameState.sequence.join(','));
+      rooms.clearTimers(room);
+      rooms.nextMemoryRound(room);
+    }
+    rooms.clearTimers(room);
+  }
+  uniq(seqSeen, 'memory sequences repeat');
+
+  // Word chain: starter never repeats; word used in one match rejected later.
+  const starters = [];
+  for (let i = 0; i < 30; i += 1) {
+    rooms.initWordChain(room);
+    starters.push(room.gameState.chain[0].word);
+    rooms.clearTimers(room);
+  }
+  uniq(starters, 'chain starters repeat');
+
+  // Trivia: 20 matches x 6 = 120 questions, no repeats.
+  const triviaSeen = [];
+  for (let i = 0; i < 20; i += 1) {
+    room.settings.rounds = 6;
+    rooms.initTriviaClash(room, 'mixed');
+    triviaSeen.push(...room.gameState.questions.map((q) => q.id || q.qEn));
+    rooms.clearTimers(room);
+  }
+  uniq(triviaSeen, 'trivia repeats');
+});

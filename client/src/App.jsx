@@ -88,6 +88,27 @@ const GAME_ICONS = {
 
 const REACTIONS = ['🔥', '😂', '👏', '😮', '🎯', '👑', '⚡', '❤️'];
 
+// Timer ticking lives here so only the game area re-renders every 300ms,
+// not the whole page (lobby/sidebar/topbar stay still while scrolling).
+function TimedGame({ endsAt, phase, children }) {
+  useEffect(() => {
+    if (!endsAt || endsAt <= Date.now()) return undefined;
+    setNowMs(Date.now());
+    const interval = setInterval(() => setNowMs(Date.now()), 300);
+    return () => clearInterval(interval);
+  }, [endsAt]);
+  const timeLeft = endsAt ? Math.max(0, Math.ceil((endsAt - nowMs) / 1000)) : 0;
+  const lastTickRef = useRef(0);
+  useEffect(() => {
+    if (phase === 'playing' && timeLeft > 0 && timeLeft <= 3 && lastTickRef.current !== timeLeft) {
+      lastTickRef.current = timeLeft;
+      sfx.tick();
+    }
+    if (timeLeft > 3) lastTickRef.current = 0;
+  }, [timeLeft, phase]);
+  return children(timeLeft);
+}
+
 export default function App() {
   const [lang, setLang] = useState('ar');
   const [muted, setMuted] = useState(() => { try { return localStorage.getItem('zzue_muted') === '1'; } catch { return false; } });
@@ -125,16 +146,6 @@ export default function App() {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
-
-  // Tick only while a game timer is running; a constant 300ms re-render
-  // makes scrolling ghost/duplicate text in Discord's mobile webview.
-  const timerEndsAt = room?.gameState?.endsAt;
-  useEffect(() => {
-    if (!timerEndsAt || timerEndsAt <= Date.now()) return undefined;
-    setNowMs(Date.now());
-    const interval = setInterval(() => setNowMs(Date.now()), 300);
-    return () => clearInterval(interval);
-  }, [timerEndsAt]);
 
   useEffect(() => {
     let mounted = true;
@@ -322,21 +333,6 @@ export default function App() {
     if (category === 'all') return room.catalog;
     return room.catalog.filter((g) => g.category === category);
   }, [room?.catalog, category]);
-
-  const timeLeft = useMemo(() => {
-    const endsAt = room?.gameState?.endsAt;
-    if (!endsAt) return 0;
-    return Math.max(0, Math.ceil((endsAt - nowMs) / 1000));
-  }, [room?.gameState?.endsAt, nowMs]);
-
-  const lastTickRef = useRef(0);
-  useEffect(() => {
-    if (room?.phase === 'playing' && timeLeft > 0 && timeLeft <= 3 && lastTickRef.current !== timeLeft) {
-      lastTickRef.current = timeLeft;
-      sfx.tick();
-    }
-    if (timeLeft > 3) lastTickRef.current = 0;
-  }, [timeLeft, room?.phase]);
 
   const goToSection = (section) => {
     setDockSection(section);
@@ -893,6 +889,12 @@ export default function App() {
                 )}
               </div>
 
+              {room.leaderboardNotice?.code === 'cooldown' && (
+                <div role="alert" style={{ color: '#fbbf24', fontWeight: 700, textAlign: 'center' }}>
+                  {lang === 'ar' ? 'ما انحسبت بالصدارة — لعب سريع متكرر. العب مباراة كاملة عشان تنحسب.' : 'Not counted on the leaderboard — repeated fast play. Play a full match to count.'}
+                </div>
+              )}
+              <TimedGame endsAt={room.gameState.endsAt} phase={room.phase}>{(timeLeft) => (
               <Suspense fallback={<div className="panel" style={{ textAlign: 'center', padding: 24 }}>{lang === 'ar' ? 'جارٍ تحميل اللعبة...' : 'Loading game...'}</div>}>
               {room.gameState.type === 'draw-guess' && (
                 <DrawGuessGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
@@ -931,11 +933,22 @@ export default function App() {
                 <HiddenTreasureGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               </Suspense>
+              )}</TimedGame>
             </div>
           ) : room.phase === 'results' && room.lastResults ? (
             <div className="panel" style={{ maxWidth: 680, width: '100%', margin: '0 auto', textAlign: 'center' }}>
               <Trophy size={48} color="#fbbf24" style={{ marginBottom: 10 }} />
               <h2 style={{ fontSize: 24, marginBottom: 18 }}>{t.resultsTitle}</h2>
+              {(room.lastResults.leaderboardNotice?.code === 'cooldown' || room.leaderboardNotice?.code === 'cooldown') && (
+                <div role="alert" style={{ color: '#fbbf24', fontWeight: 700, marginBottom: 14 }}>
+                  {lang === 'ar' ? 'ما انحسبت بالصدارة — لعب سريع متكرر. العب مباراة كاملة عشان تنحسب.' : 'Not counted on the leaderboard — repeated fast play. Play a full match to count.'}
+                </div>
+              )}
+              {(room.lastResults.leaderboardNotice?.code === 'write_failed' || room.leaderboardNotice?.code === 'write_failed') && (
+                <div role="alert" style={{ color: '#fca5a5', fontWeight: 700, marginBottom: 14 }}>
+                  {lang === 'ar' ? 'تعذّر حفظ نقاط الصدارة هالمرة.' : 'Leaderboard points could not be saved this time.'}
+                </div>
+              )}
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 22 }}>
                 {room.lastResults.ranking.map((p, idx) => (

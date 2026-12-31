@@ -33,6 +33,9 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
   const canvasRef = useRef(null);
   const drawingRef = useRef(false);
   const currentStrokeRef = useRef(null);
+  const lastPreviewAtRef = useRef(0);
+  const previewSentCountRef = useRef(0);
+  const [drawNotice, setDrawNotice] = useState('');
   const [previewStroke, setPreviewStroke] = useState(null);
 
   const [color, setColor] = useState('#111827');
@@ -53,7 +56,20 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
     const onClear = () => setStrokes([]);
     const onReplace = (next) => setStrokes(Array.isArray(next) ? next : []);
     const onPreview = (stroke) => {
-      if (stroke?.id) setPreviewStroke(stroke);
+      if (!stroke?.id) return;
+      if (stroke.delta) {
+        setPreviewStroke((prev) => (prev && prev.id === stroke.id
+          ? { ...stroke, points: [...prev.points, ...stroke.points] }
+          : { ...stroke, delta: undefined }));
+      } else {
+        setPreviewStroke(stroke.points?.length ? stroke : null);
+      }
+    };
+    const onDrawError = (err) => {
+      if (err?.code === 'stroke_rate_limited' || err?.code === 'invalid_stroke') {
+        setDrawNotice(lang === 'ar' ? 'رسمك سريع مرة، خفف شوي عشان يوصل كامل للباقين.' : 'Drawing too fast — slow down so it reaches everyone.');
+        setTimeout(() => setDrawNotice(''), 3000);
+      }
     };
 
     socket.on('draw:stroke', onStroke);
@@ -61,13 +77,15 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
     socket.on('draw:replace_strokes', onReplace);
     // Optional preview event; old servers ignore it without affecting final strokes.
     socket.on('draw:preview', onPreview);
+    socket.on('draw:error', onDrawError);
     return () => {
       socket.off('draw:stroke', onStroke);
       socket.off('draw:clear', onClear);
       socket.off('draw:replace_strokes', onReplace);
       socket.off('draw:preview', onPreview);
+      socket.off('draw:error', onDrawError);
     };
-  }, [socket]);
+  }, [socket, lang]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -97,6 +115,8 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
     drawingRef.current = true;
     const pt = getNormPos(e);
     currentStrokeRef.current = { color, size, points: [pt] };
+    previewSentCountRef.current = 0;
+    lastPreviewAtRef.current = 0;
     redrawCanvas();
   };
 
@@ -114,9 +134,28 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
     if (!drawingRef.current || !currentStrokeRef.current) return;
     e.preventDefault();
     const pt = getNormPos(e);
-    currentStrokeRef.current.points.push(pt);
-    setPreviewStroke({ ...currentStrokeRef.current, id: `${myId}-active` });
-    socket.emit('draw:preview', { ...currentStrokeRef.current, id: `${myId}-active` });
+    const points = currentStrokeRef.current.points;
+    const last = points[points.length - 1];
+    // Sample points: skip moves closer than ~0.25% of the canvas so a
+    // 120Hz finger does not produce thousands of near-duplicate points.
+    if (last && Math.hypot(pt.x - last.x, pt.y - last.y) < 0.0025) return;
+    points.push(pt);
+    // Preview at ~25/s, sending only the new points (delta).
+    const now = Date.now();
+    if (now - lastPreviewAtRef.current >= 40) {
+      lastPreviewAtRef.current = now;
+      const deltaPoints = points.slice(previewSentCountRef.current);
+      if (deltaPoints.length) {
+        previewSentCountRef.current = points.length;
+        socket.emit('draw:preview', {
+          color: currentStrokeRef.current.color,
+          size: currentStrokeRef.current.size,
+          points: deltaPoints,
+          delta: true,
+          id: `${myId}-active`,
+        });
+      }
+    }
     redrawCanvas();
   };
 
@@ -127,7 +166,20 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
     currentStrokeRef.current = null;
     setPreviewStroke(null);
     setStrokes((prev) => [...prev, finished]);
-    socket.emit('draw:stroke', finished);
+    // Send long strokes in overlapping chunks so nothing is dropped.
+    const CHUNK = 200;
+    if (finished.points.length <= CHUNK) {
+      socket.emit('draw:stroke', finished);
+    } else {
+      for (let i = 0; i < finished.points.length; i += CHUNK - 1) {
+        socket.emit('draw:stroke', {
+          color: finished.color,
+          size: finished.size,
+          points: finished.points.slice(i, i + CHUNK),
+        });
+        if (i + CHUNK >= finished.points.length) break;
+      }
+    }
   };
 
   const alreadyGuessed = gs.guessedIds?.includes(myId);
@@ -252,6 +304,9 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
             )}
           </div>
 
+          {drawNotice && (
+            <div role="alert" style={{ color: '#fca5a5', fontSize: 13, fontWeight: 700, textAlign: 'center' }}>{drawNotice}</div>
+          )}
           {isArtist && gs.subPhase === 'drawing' ? (
             <div className="draw-toolbar">
               <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>

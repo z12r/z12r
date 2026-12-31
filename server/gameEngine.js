@@ -34,6 +34,8 @@ const CODE_COLORS = [
   { id: 'yellow', hex: '#eab308', ar: 'أصفر', en: 'Yellow' },
   { id: 'purple', hex: '#a855f7', ar: 'بنفسجي', en: 'Purple' },
   { id: 'orange', hex: '#f97316', ar: 'برتقالي', en: 'Orange' },
+  { id: 'pink', hex: '#ec4899', ar: 'وردي', en: 'Pink' },
+  { id: 'cyan', hex: '#06b6d4', ar: 'سماوي', en: 'Cyan' },
 ];
 
 const AVATAR_COLORS = [
@@ -73,7 +75,7 @@ const ARABIC_DICTIONARY = (() => {
   WORD_CHAIN_STARTERS.forEach(addText);
   // Common everyday Arabic words the content banks may miss, so real words
   // are not rejected by the word-chain dictionary.
-  const COMMON = 'بيت باب نافذة شارع مدينة قرية جبل نهر بحر شمس قمر نجم سماء أرض ماء نار هواء شجرة زهرة وردة تفاح موز عنب برتقال خبز أرز لحم سمك دجاج بيض حليب جبن سكر ملح قهوة شاي عصير كتاب قلم ورقة دفتر مدرسة جامعة معلم طالب طبيب مهندس سيارة قطار طائرة سفينة دراجة هاتف حاسوب تلفاز ساعة مفتاح حقيبة حذاء قميص فستان قبعة نظارة كرسي طاولة سرير مرآة مصباح صابون منشفة فرشاة معجون كلب قطة حصان جمل أسد نمر فيل زرافة قرد أرنب ثعلب ذئب دب بطريق بومة صقر حمامة فراشة نحلة نملة عنكبوت سلحفاة ضفدع ثعبان تمساح قرش حوت أخطبوط سرطان رجل امرأة طفل صديق أخ أخت أب أم جد جدة ابن ابنة عائلة حب سلام فرح حزن خوف أمل حلم وقت يوم ليل صباح مساء سنة شهر أسبوع ساعة دقيقة ثانية صيف شتاء ربيع خريف مطر ثلج رياح سحاب برق رعد قوس لون أحمر أزرق أخضر أصفر أسود أبيض وردي بنفسجي برتقالي بني رمادي ذهبي فضي كبير صغير طويل قصير سريع بطيء قوي ضعيف جميل قبيح سعيد حزين ذكي غبي نشيط كسول غني فقير جديد قديم نظيف وسخ حار بارد لذيذ حلو مر حامض مالح كرة لعبة أغنية موسيقى رقص رسم صورة فيلم قصة رواية شعر مسرح سينما حديقة ملعب سوق متجر مطعم فندق مستشفى صيدلية مكتبة متحف جسر طريق نفق برج قلعة قصر مسجد كنيسة معبد هرم صحراء غابة جزيرة شاطئ ميناء مطار محطة مكتب شركة بنك مصنع مزرعة حقل بستان وادي كهف شلال بحيرة بركة بئر سد خيمة نار حطب حجر رمل تراب طين حديد ذهب فضة نحاس زجاج خشب بلاستيك قماش جلد صوف قطن حرير ورق حبر طباشير مسطرة مقص سكين ملعقة شوكة صحن كوب إبريق قدر مقلاة فرن ثلاجة غسالة مروحة مكيف مدفأة تلفون راديو كاميرا سماعة شاحن بطارية مصعد درج سقف جدار أرضية غرفة مطبخ حمام صالة شرفة حديقة سياج بوابة جرس قفل سلسلة حبل خيط إبرة زر جيب محفظة نقود بطاقة جواز تذكرة خريطة بوصلة منظار عدسة مرآة مشط عطر كريم شامبو';
+  const COMMON = 'خباز نجار حداد سباك كهربائي مزارع صياد جزار حلاق خياط رسام كاتب شاعر مغني ممثل مخرج صحفي محامي قاضي شرطي جندي ضابط سائق طيار بحار عالم باحث مخترع ممرض صيدلي بيطري محاسب مدير موظف عامل فلاح راعي تاجر بائع مشتري زبون ضيف جار قريب غريب بيت باب نافذة شارع مدينة قرية جبل نهر بحر شمس قمر نجم سماء أرض ماء نار هواء شجرة زهرة وردة تفاح موز عنب برتقال خبز أرز لحم سمك دجاج بيض حليب جبن سكر ملح قهوة شاي عصير كتاب قلم ورقة دفتر مدرسة جامعة معلم طالب طبيب مهندس سيارة قطار طائرة سفينة دراجة هاتف حاسوب تلفاز ساعة مفتاح حقيبة حذاء قميص فستان قبعة نظارة كرسي طاولة سرير مرآة مصباح صابون منشفة فرشاة معجون كلب قطة حصان جمل أسد نمر فيل زرافة قرد أرنب ثعلب ذئب دب بطريق بومة صقر حمامة فراشة نحلة نملة عنكبوت سلحفاة ضفدع ثعبان تمساح قرش حوت أخطبوط سرطان رجل امرأة طفل صديق أخ أخت أب أم جد جدة ابن ابنة عائلة حب سلام فرح حزن خوف أمل حلم وقت يوم ليل صباح مساء سنة شهر أسبوع ساعة دقيقة ثانية صيف شتاء ربيع خريف مطر ثلج رياح سحاب برق رعد قوس لون أحمر أزرق أخضر أصفر أسود أبيض وردي بنفسجي برتقالي بني رمادي ذهبي فضي كبير صغير طويل قصير سريع بطيء قوي ضعيف جميل قبيح سعيد حزين ذكي غبي نشيط كسول غني فقير جديد قديم نظيف وسخ حار بارد لذيذ حلو مر حامض مالح كرة لعبة أغنية موسيقى رقص رسم صورة فيلم قصة رواية شعر مسرح سينما حديقة ملعب سوق متجر مطعم فندق مستشفى صيدلية مكتبة متحف جسر طريق نفق برج قلعة قصر مسجد كنيسة معبد هرم صحراء غابة جزيرة شاطئ ميناء مطار محطة مكتب شركة بنك مصنع مزرعة حقل بستان وادي كهف شلال بحيرة بركة بئر سد خيمة نار حطب حجر رمل تراب طين حديد ذهب فضة نحاس زجاج خشب بلاستيك قماش جلد صوف قطن حرير ورق حبر طباشير مسطرة مقص سكين ملعقة شوكة صحن كوب إبريق قدر مقلاة فرن ثلاجة غسالة مروحة مكيف مدفأة تلفون راديو كاميرا سماعة شاحن بطارية مصعد درج سقف جدار أرضية غرفة مطبخ حمام صالة شرفة حديقة سياج بوابة جرس قفل سلسلة حبل خيط إبرة زر جيب محفظة نقود بطاقة جواز تذكرة خريطة بوصلة منظار عدسة مرآة مشط عطر كريم شامبو';
   COMMON.split(' ').forEach(addText);
   return words;
 })();
@@ -98,7 +100,10 @@ export const DISCONNECT_GRACE_MS = 45000;
 export const HOST_TRANSFER_MS = 10000;
 // Anti-farm: the same participant set can only add leaderboard points once
 // per cooldown window, so looping short matches cannot farm the board.
-export const LEADERBOARD_AWARD_COOLDOWN_MS = 90000;
+export const LEADERBOARD_AWARD_COOLDOWN_MS = 30000;
+// A natural match that actually took this long is legit play, not farming:
+// it always counts, even inside the cooldown window (quick rematches).
+export const LEADERBOARD_MIN_MATCH_MS = 15000;
 
 export class RoomManager {
   constructor(io, leaderboard = null) {
@@ -110,25 +115,51 @@ export class RoomManager {
   newMatchId(room) {
     room.currentMatchId = `${room.roomId}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
     room.matchAwarded = false;
+    room.leaderboardNotice = null;
     return room.currentMatchId;
   }
 
   // Add a finished match to the persistent leaderboard exactly once.
-  awardLeaderboard(room, ranking) {
-    if (!this.leaderboard || room.matchAwarded) return;
+  async awardLeaderboard(room, ranking) {
+    if (!this.leaderboard || room.matchAwarded) return false;
     // Only matches that reach the natural results phase count; a host
     // aborting back to the lobby mid-match never awards points.
-    if (room.phase !== 'results' && room.gameState?.type !== 'tic-tac-toe') return;
+    if (room.phase !== 'results' && room.gameState?.type !== 'tic-tac-toe') return false;
     const key = ranking.filter((r) => !r.isBot).map((r) => r.id).sort().join(',');
     const now = Date.now();
-    if (room.lastLeaderboardAward && room.lastLeaderboardAward.key === key
-      && now - room.lastLeaderboardAward.at < LEADERBOARD_AWARD_COOLDOWN_MS) return;
-    room.lastLeaderboardAward = { key, at: now };
-    room.matchAwarded = true;
-    // Fire-and-forget: Postgres award must never block or break game flow.
-    Promise.resolve()
-      .then(() => this.leaderboard.awardMatchAsync(room.currentMatchId || this.newMatchId(room), ranking))
-      .catch((error) => console.error('[ZZUE Activity] leaderboard award:', error.message));
+    const matchMs = room.matchStartedAt ? now - room.matchStartedAt : 0;
+    const legitDuration = matchMs >= LEADERBOARD_MIN_MATCH_MS;
+    if (!legitDuration && room.lastLeaderboardAward && room.lastLeaderboardAward.key === key
+      && now - room.lastLeaderboardAward.at < LEADERBOARD_AWARD_COOLDOWN_MS) {
+      room.matchAwarded = true;
+      room.leaderboardNotice = { code: 'cooldown', at: now };
+      if (room.lastResults) room.lastResults.leaderboardNotice = room.leaderboardNotice;
+      return false;
+    }
+    const matchId = room.currentMatchId || this.newMatchId(room);
+    // Retry transient DB failures; only mark awarded/cooldown AFTER a
+    // successful write (idempotent via the match table, so retries safe).
+    const delays = [0, 500, 1500];
+    let lastError = null;
+    for (const delay of delays) {
+      if (delay) await new Promise((r) => { const t = setTimeout(r, delay); if (t.unref) t.unref(); });
+      try {
+        const counted = await this.leaderboard.awardMatchAsync(matchId, ranking);
+        room.matchAwarded = true;
+        if (counted) {
+          room.lastLeaderboardAward = { key, at: Date.now() };
+          room.leaderboardNotice = null;
+        }
+        return counted;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    console.error('[ZZUE Activity] leaderboard award:', lastError?.message);
+    room.leaderboardNotice = { code: 'write_failed', at: Date.now() };
+    if (room.lastResults) room.lastResults.leaderboardNotice = room.leaderboardNotice;
+    if (this.rooms.get(room.roomId) === room) this.broadcastRoom(room);
+    return false;
   }
 
   getOrCreateRoom(roomId) {
@@ -161,6 +192,7 @@ export class RoomManager {
         rateLimits: new Map(),
         lastActivityAt: Date.now(),
         lastLeaderboardAward: null,
+        leaderboardNotice: null,
         matchStartedAt: null,
       });
     }
@@ -476,6 +508,11 @@ export class RoomManager {
     if (target.socketId) {
       this.io.to(target.socketId).emit('room:kicked', { roomId: room.roomId });
     }
+    // Kicked mid-match: no results, no leaderboard, no score.
+    room.matchParticipants?.delete(targetId);
+    if (room.matchParticipantInfo) delete room.matchParticipantInfo[targetId];
+    if (room.gameState?.matchScores) delete room.gameState.matchScores[targetId];
+    if (room.gameState?.roundScores) delete room.gameState.roundScores[targetId];
     targetSocket?.leave(room.roomId);
     if (targetSocket?.data) {
       targetSocket.data.roomId = null;
@@ -579,7 +616,7 @@ export class RoomManager {
       const gs = room.gameState;
       if (userId !== gs.artistId && !room.players.get(userId)?.isBot && !this.allowAction(room, userId, 'draw-guess', 1, 1500)) return;
       if (userId !== gs.artistId && this.canPlay(room, userId) && !gs.guessedIds.includes(userId)) {
-        if (guessMatches(text, gs.word.ar, gs.word.en)) {
+        if (guessMatches(text, gs.word.ar, gs.word.en) || (gs.word.baseAr && guessMatches(text, gs.word.baseAr, gs.word.baseEn))) {
           gs.guessedIds.push(userId);
           const rank = gs.guessedIds.length;
           const pts = rank === 1 ? 120 : rank === 2 ? 90 : 70;
@@ -748,7 +785,15 @@ export class RoomManager {
     }
     gs.artistId = order[(gs.round - 1) % order.length];
     gs.subPhase = 'choosing';
-    gs.wordChoices = shuffle(DRAW_WORDS).slice(0, 3);
+    gs.wordChoices = [0, 1, 2].map(() => this.pickVariant(room, 'draw-word',
+      () => DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)],
+      (w) => w.ar,
+      () => {
+        const base = DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)];
+        const adj = [['ذهبي','Golden'],['عملاق','Giant'],['صغير','Tiny'],['طائر','Flying'],['نائم','Sleeping'],['ضاحك','Laughing'],['سريع','Fast'],['ملون','Colorful'],['سحري','Magic'],['مضيء','Glowing'],['راقص','Dancing'],['مبتسم','Smiling']][Math.floor(Math.random() * 12)];
+        return { ...base, ar: `${adj[0]} ${base.ar}`, en: `${adj[1]} ${base.en}`, baseAr: base.ar, baseEn: base.en };
+      },
+      DRAW_WORDS.length));
     gs.word = null;
     gs.strokes = [];
     gs.guessedIds = [];
@@ -774,7 +819,15 @@ export class RoomManager {
     this.clearTimers(room);
     if (!replacement) { this.finishDrawRound(room); return; }
     gs.artistId = replacement;
-    gs.wordChoices = shuffle(DRAW_WORDS).slice(0, 3);
+    gs.wordChoices = [0, 1, 2].map(() => this.pickVariant(room, 'draw-word',
+      () => DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)],
+      (w) => w.ar,
+      () => {
+        const base = DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)];
+        const adj = [['ذهبي','Golden'],['عملاق','Giant'],['صغير','Tiny'],['طائر','Flying'],['نائم','Sleeping'],['ضاحك','Laughing'],['سريع','Fast'],['ملون','Colorful'],['سحري','Magic'],['مضيء','Glowing'],['راقص','Dancing'],['مبتسم','Smiling']][Math.floor(Math.random() * 12)];
+        return { ...base, ar: `${adj[0]} ${base.ar}`, en: `${adj[1]} ${base.en}`, baseAr: base.ar, baseEn: base.en };
+      },
+      DRAW_WORDS.length));
     gs.endsAt = Date.now() + 12000;
     this.schedule(room, () => {
       if (room.gameState?.subPhase === 'choosing') this.chooseDrawWord(room, gs.artistId, 0);
@@ -826,13 +879,36 @@ export class RoomManager {
     const bank = QUIZ_QUESTION_BANKS[packId] || TRIVIA_QUESTIONS;
     if (!(room.usedQuizQuestions instanceof Map)) room.usedQuizQuestions = new Map();
     let used = room.usedQuizQuestions.get(packId) || new Set();
-    let available = bank.filter((q) => !used.has(q.id || q.qEn));
-    if (available.length < totalRounds) {
-      used = new Set();
-      available = bank;
+    // Never repeat: first pass uses unseen questions; if the 1,000-question
+    // bank ever exhausts in a room, questions return only with a different
+    // option order (tracked variant), never the exact same presentation.
+    const variantUsed = this.usedSet(room, `trivia-variant-${packId}`);
+    const questions = [];
+    const inMatch = new Set();
+    const shuffledBank = shuffle(bank);
+    for (const q of shuffledBank) {
+      if (questions.length >= totalRounds) break;
+      const qid = q.id || q.qEn;
+      if (used.has(qid) || inMatch.has(qid)) continue;
+      used.add(qid); inMatch.add(qid);
+      variantUsed.add(`${qid}|0,1,2,3`);
+      questions.push(q);
     }
-    const questions = shuffle(available).slice(0, totalRounds);
-    for (const q of questions) used.add(q.id || q.qEn);
+    while (questions.length < totalRounds) {
+      const q = shuffledBank[Math.floor(Math.random() * shuffledBank.length)];
+      const qid = q.id || q.qEn;
+      if (inMatch.has(qid) && bank.length > totalRounds) continue;
+      const perm = shuffle([0, 1, 2, 3]);
+      const vkey = `${qid}|${perm.join(',')}`;
+      if (variantUsed.has(vkey)) continue;
+      variantUsed.add(vkey); inMatch.add(qid);
+      questions.push({
+        ...q,
+        optionsAr: perm.map((i) => q.optionsAr[i]),
+        optionsEn: perm.map((i) => q.optionsEn[i]),
+        answer: perm.indexOf(q.answer),
+      });
+    }
     room.usedQuizQuestions.set(packId, used);
     room.gameState = {
       type: 'trivia-clash',
@@ -965,7 +1041,15 @@ export class RoomManager {
     // see the secret, never score, and are never picked as impostor.
     const players = this.getParticipants(room, { connectedOnly: true });
     if (players.length < 2) { this.finishGame(room, gs.matchScores); return; }
-    gs.wordObj = shuffle(IMPOSTOR_WORDS)[0];
+    gs.wordObj = this.pickVariant(room, 'impostor-word',
+      () => IMPOSTOR_WORDS[Math.floor(Math.random() * IMPOSTOR_WORDS.length)],
+      (w) => w.wordAr,
+      () => {
+        const base = IMPOSTOR_WORDS[Math.floor(Math.random() * IMPOSTOR_WORDS.length)];
+        const q = [['في الليل','at Night'],['مع الأصدقاء','with Friends'],['في الشتاء','in Winter'],['في الصيف','in Summer'],['في المدرسة','at School'],['في السفر','while Traveling'],['في البيت','at Home'],['في رمضان','in Ramadan'],['يوم الجمعة','on Friday'],['في العيد','at Eid']][Math.floor(Math.random() * 10)];
+        return { ...base, wordAr: `${base.wordAr} ${q[0]}`, wordEn: `${base.wordEn} ${q[1]}`, baseAr: base.wordAr, baseEn: base.wordEn };
+      },
+      IMPOSTOR_WORDS.length);
     gs.impostorId = players[Math.floor(Math.random() * players.length)].id;
     gs.subPhase = 'clues';
     gs.clues = {};
@@ -1087,7 +1171,7 @@ export class RoomManager {
     if (typeof guessText !== 'string') return;
     gs.impostorGuess = guessText.trim().slice(0, 60);
     const norm = normalizeGuess(gs.impostorGuess);
-    const right = guessMatches(gs.impostorGuess, gs.wordObj.wordAr, gs.wordObj.wordEn);
+    const right = guessMatches(gs.impostorGuess, gs.wordObj.wordAr, gs.wordObj.wordEn) || (gs.wordObj.baseAr && guessMatches(gs.impostorGuess, gs.wordObj.baseAr, gs.wordObj.baseEn));
     this.finishImpostorRound(room, right ? 'impostor_guessed' : 'citizens');
   }
 
@@ -1196,7 +1280,7 @@ export class RoomManager {
         if (wp) wp.score += 100;
         gs.matchScores[winId] = (gs.matchScores[winId] || 0) + 100;
       }
-      this.awardLeaderboard(room, gs.seats.map((id) => {
+      this.awardLeaderboard(room, gs.seats.filter((id) => !room.matchParticipants || room.matchParticipants.has(id)).map((id) => {
         const p = room.players.get(id) || room.matchParticipantInfo?.[id] || { id, name: 'لاعب', avatar: null, isBot: false };
         return { id: p.id, name: p.name, avatar: p.avatar, isBot: p.isBot, matchScore: gs.matchScores[id] || 0 };
       }));
@@ -1214,8 +1298,9 @@ export class RoomManager {
     if (!gs.seats.includes(userId) && room.hostId !== userId) return;
     const seats = swap ? [gs.seats[1], gs.seats[0]] : [...gs.seats];
     this.clearTimers(room);
+    room.matchStartedAt = Date.now();
     this.newMatchId(room);
-    room.matchParticipants = new Set(seats);
+    room.matchParticipants = new Set(seats.filter((id) => room.players.has(id)));
     room.matchParticipantInfo = {};
     for (const id of seats) {
       const pl = room.players.get(id);
@@ -1282,12 +1367,23 @@ export class RoomManager {
     }
     gs.subPhase = 'waiting';
     gs.goAt = null;
-    gs.targetColor = REACTION_COLORS[Math.floor(Math.random() * REACTION_COLORS.length)].id;
+    const pick = this.pickVariant(room, 'reaction-round',
+      () => ({
+        color: REACTION_COLORS[Math.floor(Math.random() * REACTION_COLORS.length)].id,
+        delay: 1800 + Math.floor(Math.random() * 15) * 200,
+      }),
+      (v) => `${v.color}|${v.delay}`,
+      () => ({
+        color: REACTION_COLORS[Math.floor(Math.random() * REACTION_COLORS.length)].id,
+        delay: 1800 + Math.floor(Math.random() * 2800),
+      }),
+      REACTION_COLORS.length * 15);
+    gs.targetColor = pick.color;
     gs.times = {};
     gs.roundWinnerId = null;
     gs.endsAt = null;
 
-    const delay = 1800 + Math.floor(Math.random() * 2800);
+    const delay = pick.delay;
     this.schedule(room, () => {
       if (room.gameState?.type !== 'reaction-arena' || room.gameState?.subPhase !== 'waiting') return;
       gs.subPhase = 'go';
@@ -1361,22 +1457,38 @@ export class RoomManager {
   // Content never repeats in a room: every item/variant key is tracked in
   // room.usedContent; procedural variants (modifiers, random prices, clue
   // orders, random codes) make exact repeats effectively impossible.
-  pickVariant(room, key, make, keyOf) {
+  // Never-repeat picker: used keys live on the room for the whole room
+  // session (across matches). When a finite bank is exhausted, makeVariant
+  // generates a new procedural variant (adjective/qualifier/descriptor/
+  // combination) instead of ever repeating an exact item.
+  pickVariant(room, key, make, keyOf, makeVariant = null, totalVariants = Infinity) {
     room.usedContent = room.usedContent || {};
     const used = room.usedContent[key] || (room.usedContent[key] = new Set());
-    if (used.size > 2000) used.clear(); // memory cap; variants are procedural
-    for (let attempt = 0; attempt < 300; attempt += 1) {
-      const item = make();
-      const k = keyOf(item);
-      if (!used.has(k)) { used.add(k); return item; }
+    const tryMake = (fn) => {
+      for (let attempt = 0; attempt < 1000; attempt += 1) {
+        const item = fn();
+        const k = keyOf(item);
+        if (!used.has(k)) { used.add(k); return item; }
+      }
+      return null;
+    };
+    if (used.size < totalVariants) {
+      const item = tryMake(make);
+      if (item) return item;
     }
-    // All variants exhausted: reset but avoid immediately repeating the last.
-    const last = [...used].pop();
-    used.clear();
-    let item = make();
-    while (keyOf(item) === last) item = make();
-    used.add(keyOf(item));
-    return item;
+    if (makeVariant) {
+      const variant = tryMake(makeVariant);
+      if (variant) return variant;
+    }
+    // Last resort (should not happen): keep generating until unused.
+    const item = tryMake(make) || tryMake(makeVariant || make);
+    if (item) return item;
+    throw new Error(`Content exhausted for ${key}`);
+  }
+
+  usedSet(room, key) {
+    room.usedContent = room.usedContent || {};
+    return room.usedContent[key] || (room.usedContent[key] = new Set());
   }
 
   addScore(room, gs, userId, pts) {
@@ -1416,7 +1528,9 @@ export class RoomManager {
     if (gs.round > gs.totalRounds) { this.finishGame(room, gs.matchScores); return; }
     gs.code = this.pickVariant(room, 'code-breaker',
       () => shuffle(CODE_COLORS.map((c) => c.id)).slice(0, 4),
-      (code) => code.join(','));
+      (code) => code.join(','),
+      () => Array.from({ length: 4 }, () => CODE_COLORS[Math.floor(Math.random() * CODE_COLORS.length)].id),
+      1680); // P(8,4) distinct codes, then repeat-color codes
     gs.guesses = [];
     gs.won = false;
     gs.subPhase = 'playing';
@@ -1443,16 +1557,21 @@ export class RoomManager {
     if (!gs || gs.type !== 'code-breaker' || gs.subPhase !== 'playing' || !this.canPlay(room, userId)) return;
     if (!Array.isArray(colors) || colors.length !== 4) return;
     if (!colors.every((c) => CODE_COLORS.some((x) => x.id === c))) return;
-    if (new Set(colors).size !== 4) return;
     // One player cannot burn all team attempts instantly. Malformed guesses
     // above do not consume the cooldown.
     if (!this.allowAction(room, userId, 'code-guess', 1, 3000)) return;
     let exact = 0;
-    let partial = 0;
+    const codeRest = {};
+    const guessRest = {};
     colors.forEach((c, i) => {
       if (gs.code[i] === c) exact += 1;
-      else if (gs.code.includes(c)) partial += 1;
+      else {
+        codeRest[gs.code[i]] = (codeRest[gs.code[i]] || 0) + 1;
+        guessRest[c] = (guessRest[c] || 0) + 1;
+      }
     });
+    let partial = 0;
+    for (const c of Object.keys(guessRest)) partial += Math.min(guessRest[c], codeRest[c] || 0);
     gs.guesses.push({ by: userId, colors: [...colors], exact, partial });
     if (exact === 4) { this.finishCodeRound(room, true, userId); return; }
     if (gs.guesses.length >= gs.maxAttempts) { this.finishCodeRound(room, false); return; }
@@ -1495,10 +1614,20 @@ export class RoomManager {
       scene: PIXEL_SCENES[Math.floor(Math.random() * PIXEL_SCENES.length)],
       modifier: PIXEL_MODIFIERS[Math.floor(Math.random() * PIXEL_MODIFIERS.length)],
       flip: Math.random() < 0.5,
-    }), (v) => `${v.scene.ar}|${v.modifier.id}|${v.flip ? 1 : 0}`);
+      count: 1,
+    }), (v) => (v.count > 1 || v.variant ? `${v.scene.ar}|${v.modifier.id}|${v.flip ? 1 : 0}|${v.count}` : v.scene.ar),
+    () => ({
+      scene: PIXEL_SCENES[Math.floor(Math.random() * PIXEL_SCENES.length)],
+      modifier: PIXEL_MODIFIERS[Math.floor(Math.random() * PIXEL_MODIFIERS.length)],
+      flip: Math.random() < 0.5,
+      count: 2 + Math.floor(Math.random() * 4),
+      variant: true,
+    }),
+    PIXEL_SCENES.length);
     gs.scene = pick.scene;
     gs.modifier = pick.modifier;
     gs.flip = pick.flip;
+    gs.sceneCount = pick.count || 1;
     gs.wrongGuesses = [];
     gs.wrongCounts = {};
     gs.guessedBy = null;
@@ -1554,9 +1683,14 @@ export class RoomManager {
   // ---- سلسلة الكلمات ----
   initWordChain(room) {
     const humans = this.getTurnPlayers(room);
-    const pool = [...WORD_CHAIN_STARTERS, ...DRAW_WORDS.map((w) => w.ar)];
+    const pool = [...new Set([...WORD_CHAIN_STARTERS, ...DRAW_WORDS.map((w) => w.ar),
+      ...[...ARABIC_DICTIONARY].filter((w) => w.length >= 3)])];
+    const roomWords = this.usedSet(room, 'word-chain-words');
     const starter = this.pickVariant(room, 'word-chain-starter',
-      () => pool[Math.floor(Math.random() * pool.length)], (w) => w);
+      () => pool[Math.floor(Math.random() * pool.length)], (w) => normalizeGuess(w),
+      () => `${pool[Math.floor(Math.random() * pool.length)]} ${pool[Math.floor(Math.random() * pool.length)]}`,
+      pool.length);
+    roomWords.add(normalizeGuess(starter));
     room.gameState = {
       type: 'word-chain', round: 1, totalRounds: 1, subPhase: 'playing',
       chain: [{ word: starter, by: null }],
@@ -1580,8 +1714,9 @@ export class RoomManager {
     this.schedule(room, () => {
       if (room.gameState !== gs || gs.subPhase !== 'playing') return;
       const need = normalizeGuess(gs.chain[gs.chain.length - 1].word).slice(-1);
+      const roomWords = this.usedSet(room, 'word-chain-words');
       const candidates = [...ARABIC_DICTIONARY].filter(
-        (w) => w.startsWith(need) && w.length >= 3 && !gs.usedWords.includes(w),
+        (w) => w.startsWith(need) && w.length >= 3 && !gs.usedWords.includes(w) && !roomWords.has(w),
       );
       if (candidates.length) {
         this.submitChainWord(room, bot.id, candidates[Math.floor(Math.random() * candidates.length)]);
@@ -1635,7 +1770,8 @@ export class RoomManager {
     if (norm.length < 2) return fail('الكلمة قصيرة مرة، اكتب كلمة من حرفين على الأقل', 'Too short — at least 2 letters');
     if (!isDictionaryWord(word)) return fail('هذه مو كلمة معروفة، اكتب كلمة عربية حقيقية', 'Not a known Arabic word');
     if (!norm.startsWith(need)) return fail(`لازم تبدأ بحرف «${need}»`, `Must start with “${need}”`);
-    if (gs.usedWords.includes(norm)) return fail('هذه الكلمة انقالت قبل، اختر غيرها', 'Already used — pick another');
+    if (gs.usedWords.includes(norm) || this.usedSet(room, 'word-chain-words').has(norm)) return fail('هذه الكلمة انقالت قبل في هالغرفة، اختر غيرها', 'Already used in this room — pick another');
+    this.usedSet(room, 'word-chain-words').add(norm);
     gs.usedWords.push(norm);
     gs.chain.push({ word, by: userId });
     gs.notice = null;
@@ -1660,7 +1796,21 @@ export class RoomManager {
     const gs = room.gameState;
     if (!gs || gs.type !== 'memory-sequence') return;
     this.clearTimers(room);
-    gs.sequence.push(Math.floor(Math.random() * 4));
+    // Sequence never repeats in the room: choose the next pad so the full
+    // sequence key is new (also across matches).
+    const usedSeq = this.usedSet(room, 'memory-sequence');
+    // Append pads until the full sequence is new in this room (a fresh
+    // match may need a longer starting sequence once short ones are used).
+    for (let extra = 0; extra < 6; extra += 1) {
+      let pad = Math.floor(Math.random() * 4);
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        if (!usedSeq.has([...gs.sequence, pad].join(','))) break;
+        pad = (pad + 1) % 4;
+      }
+      gs.sequence.push(pad);
+      if (!usedSeq.has(gs.sequence.join(','))) break;
+    }
+    usedSeq.add(gs.sequence.join(','));
     gs.round = gs.sequence.length;
     gs.pressIndex = 0;
     gs.failed = false;
@@ -1757,10 +1907,16 @@ export class RoomManager {
     if (gs.round > gs.totalRounds) { this.finishGame(room, gs.matchScores); return; }
     const pick = this.pickVariant(room, 'guess-price', () => {
       const product = PRICE_PRODUCTS[Math.floor(Math.random() * PRICE_PRODUCTS.length)];
-      const raw = product.min + Math.random() * (product.max - product.min);
-      const price = Math.max(5, Math.round(raw / 5) * 5);
+      const price = Math.max(5, Math.round(product.min + Math.random() * (product.max - product.min)));
       return { product, price };
-    }, (v) => `${v.product.ar}|${v.price}`);
+    }, (v) => (v.variant ? `${v.product.ar}|${v.price}` : v.product.ar),
+    () => {
+      const base = PRICE_PRODUCTS[Math.floor(Math.random() * PRICE_PRODUCTS.length)];
+      const desc = [['أحمر','Red'],['أزرق','Blue'],['ذهبي','Gold'],['فضي','Silver'],['كبير','Large'],['صغير','Small'],['إصدار خاص','Special Edition'],['فاخر','Luxury'],['رياضي','Sport'],['كلاسيك','Classic']][Math.floor(Math.random() * 10)];
+      const price = Math.max(5, Math.round(base.min + Math.random() * (base.max - base.min)));
+      return { product: { ...base, ar: `${base.ar} ${desc[0]}`, en: `${base.en} ${desc[1]}` }, price, variant: true };
+    },
+    PRICE_PRODUCTS.length);
     gs.product = pick.product;
     gs.price = pick.price;
     gs.guesses = {};
@@ -1828,10 +1984,24 @@ export class RoomManager {
     this.clearTimers(room);
     gs.round += 1;
     if (gs.round > gs.totalRounds) { this.finishGame(room, gs.matchScores); return; }
-    const pick = this.pickVariant(room, 'who-am-i', () => ({
-      entry: WHO_AM_I[Math.floor(Math.random() * WHO_AM_I.length)],
-      clueOrder: shuffle([0, 1, 2]),
-    }), (v) => `${v.entry.ar}|${v.clueOrder.join('')}`);
+    // Entry first (never repeats until bank exhausted), then clue-order
+    // variants; presentation set guarantees exact entry+order never repeats.
+    const presentations = this.usedSet(room, 'who-presentation');
+    let pick = null;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      pick = this.pickVariant(room, 'who-am-i', () => ({
+        entry: WHO_AM_I[Math.floor(Math.random() * WHO_AM_I.length)],
+        clueOrder: shuffle([0, 1, 2]),
+      }), (v) => (v.variant ? `${v.entry.ar}|${v.clueOrder.join('')}` : v.entry.ar),
+      () => ({
+        entry: WHO_AM_I[Math.floor(Math.random() * WHO_AM_I.length)],
+        clueOrder: shuffle([0, 1, 2]),
+        variant: true,
+      }),
+      WHO_AM_I.length);
+      const presentation = `${pick.entry.ar}|${pick.clueOrder.join('')}`;
+      if (!presentations.has(presentation)) { presentations.add(presentation); break; }
+    }
     gs.entry = pick.entry;
     gs.clueOrder = pick.clueOrder;
     gs.cluesShown = 1;
@@ -1913,9 +2083,12 @@ export class RoomManager {
     this.clearTimers(room);
     gs.round += 1;
     if (gs.round > gs.totalRounds) { this.finishGame(room, gs.matchScores); return; }
-    const cells = shuffle(Array.from({ length: gs.size * gs.size }, (_, i) => i));
-    gs.treasures = cells.slice(0, 5);
-    gs.bombs = cells.slice(5, 9);
+    const layout = this.pickVariant(room, 'hidden-treasure-layout', () => {
+      const cells = shuffle(Array.from({ length: gs.size * gs.size }, (_, i) => i));
+      return { treasures: cells.slice(0, 5), bombs: cells.slice(5, 9) };
+    }, (v) => `${[...v.treasures].sort((a, b) => a - b).join(',')}|${[...v.bombs].sort((a, b) => a - b).join(',')}`);
+    gs.treasures = layout.treasures;
+    gs.bombs = layout.bombs;
     gs.dug = {};
     gs.digsLeft = 12;
     gs.treasuresFound = 0;
@@ -2151,7 +2324,7 @@ export class RoomManager {
     if (gs.type === 'pixel-reveal') {
       const reveal = gs.subPhase === 'round_end';
       return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
-        emoji: gs.scene?.emoji, flip: gs.flip, modifier: gs.modifier,
+        emoji: gs.scene?.emoji, flip: gs.flip, modifier: gs.modifier, sceneCount: gs.sceneCount || 1,
         answer: reveal ? { ar: gs.scene?.ar, en: gs.scene?.en } : null,
         wrongGuesses: gs.wrongGuesses, guessedBy: gs.guessedBy,
         startedAt: gs.startedAt, matchScores: gs.matchScores, endsAt: gs.endsAt };
@@ -2265,6 +2438,7 @@ export class RoomManager {
         catalog: GAMES_CATALOG,
         gameState: this.sanitizeGameStateForUser(room, p.id),
         lastResults: room.lastResults,
+        leaderboardNotice: room.leaderboardNotice || null,
         serverTime: Date.now(),
       });
     }

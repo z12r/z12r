@@ -65,7 +65,8 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
   const colorOf = (id) => colors.find((c) => c.id === id);
   const toggle = (id) => {
     sfx.click();
-    setPicked((cur) => (cur.includes(id) ? cur.filter((c) => c !== id) : cur.length < 4 ? [...cur, id] : cur));
+    // Colors may repeat in a code; tapping appends, tapping a picked slot clears.
+    setPicked((cur) => (cur.length < 4 ? [...cur, id] : cur));
   };
   const submit = () => {
     if (picked.length !== 4) return;
@@ -83,8 +84,8 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <TopBar gs={gs} lang={lang}>
         {ar(lang)
-          ? `محاولة ${gs.guesses.length} / ${gs.maxAttempts} — اختاروا 4 ألوان بدون تكرار`
-          : `Attempt ${gs.guesses.length} / ${gs.maxAttempts} — pick 4 different colors`}
+          ? `محاولة ${gs.guesses.length} / ${gs.maxAttempts} — اختاروا 4 ألوان`
+          : `Attempt ${gs.guesses.length} / ${gs.maxAttempts} — pick 4 colors`}
       </TopBar>
       {gs.subPhase === 'round_end' ? (
         <div className="panel" style={{ textAlign: 'center', padding: 20 }}>
@@ -157,7 +158,7 @@ export function PixelRevealGame({ socket, room, myId, lang, timeLeft }) {
           fontSize: 130, lineHeight: 1.15,
           filter: `blur(${blur}px) saturate(1.4)`,
           transform: gs.flip ? 'scaleX(-1)' : 'none',
-        }}>{gs.emoji}</div>
+        }}>{(gs.emoji || '').repeat(gs.sceneCount || 1)}</div>
         <div style={{ fontWeight: 800, color: '#fff', textShadow: '0 1px 6px rgba(0,0,0,.6)' }}>
           {ar(lang) ? gs.modifier?.ar : gs.modifier?.en}
         </div>
