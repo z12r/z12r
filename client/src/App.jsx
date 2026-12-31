@@ -652,13 +652,6 @@ export default function App() {
                   <p>{t.lobbySubtitle}</p>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button
-                    className={`btn ${me?.ready ? 'btn-success' : 'btn-ghost'}`}
-                    onClick={toggleReady}
-                  >
-                    <CheckCircle2 size={16} />
-                    {me?.ready ? t.ready : t.notReady}
-                  </button>
                   {isHost && (
                     <button
                       className="btn btn-ghost"
