@@ -2381,3 +2381,17 @@ html, body, #root {
   .brand-logo { display: none; }
   .brand-title { font-size: 15px; max-width: 38vw; }
 }
+
+/* Mobile scroll + compact cards fix */
+@media (max-width: 900px) {
+  .app-shell { box-sizing: border-box !important; padding-top: 58px !important; }
+  .workspace { padding-bottom: 118px !important; }
+  .stage { padding: 10px 2px !important; gap: 12px !important; }
+  .games-grid { grid-template-columns: 1fr 1fr !important; gap: 10px !important; }
+  .game-card, .game-card-featured, .game-card-wide { grid-column: span 1 !important; padding: 14px !important; min-height: 0 !important; }
+  .game-card h3, .game-card-featured h3 { font-size: 17px !important; }
+  .game-card p { font-size: 12px !important; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .game-icon { width: 48px !important; height: 48px !important; }
+  .group-name-form { flex-direction: row !important; }
+  .group-name-form input { flex: 1; min-width: 0; }
+}
