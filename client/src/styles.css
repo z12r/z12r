@@ -2409,3 +2409,12 @@ html, body, #root {
   .game-card .btn-primary, .btn-primary { background: #6d4bd8 !important; }
   .game-card { contain: layout paint; }
 }
+
+/* Mobile: scroll the document itself (native iOS scrolling repaints
+   cleanly; inner scroll containers ghost in Discord's webview). */
+@media (max-width: 900px) {
+  html, body, #root { height: auto !important; overflow-x: hidden !important; overflow-y: auto !important; }
+  .app-shell { height: auto !important; min-height: 100dvh; }
+  .workspace { overflow: visible !important; }
+  .game-card { contain: none; }
+}
