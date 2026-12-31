@@ -232,7 +232,17 @@ export default function App() {
   const goToSection = (section) => {
     setDockSection(section);
     sfx.click();
-    if (section === 'home') stageRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    if (section === 'home') {
+      // On mobile the page scrolls on a different container than the stage,
+      // so scroll every scrollable ancestor (and the window) back to the top.
+      stageRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      document.querySelectorAll('.app-shell, .workspace, .sidebar').forEach((el) => {
+        el.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+      document.scrollingElement?.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.querySelector('.topbar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     if (section === 'games') gamesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (section === 'players') playersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (section === 'chat') {
