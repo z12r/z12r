@@ -84,10 +84,15 @@ export default function App() {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
 
+  // Tick only while a game timer is running; a constant 300ms re-render
+  // makes scrolling ghost/duplicate text in Discord's mobile webview.
+  const timerEndsAt = room?.gameState?.endsAt;
   useEffect(() => {
+    if (!timerEndsAt || timerEndsAt <= Date.now()) return undefined;
+    setNowMs(Date.now());
     const interval = setInterval(() => setNowMs(Date.now()), 300);
     return () => clearInterval(interval);
-  }, []);
+  }, [timerEndsAt]);
 
   useEffect(() => {
     let mounted = true;

@@ -2404,3 +2404,8 @@ html, body, #root {
   }
   * { text-shadow: none !important; }
 }
+@media (max-width: 900px) {
+  * { box-shadow: none !important; transition: none !important; animation: none !important; }
+  .game-card .btn-primary, .btn-primary { background: #6d4bd8 !important; }
+  .game-card { contain: layout paint; }
+}
