@@ -25,8 +25,8 @@ test('room join requires server-derived identity and caps rooms at eight players
   assert.equal(full.error, 'Room is full');
 });
 
-test('game catalog has five activities and no Connect Four entry', () => {
-  assert.equal(GAMES_CATALOG.length, 5);
+test('game catalog has eleven activities and no Connect Four entry', () => {
+  assert.equal(GAMES_CATALOG.length, 11);
   assert.equal(GAMES_CATALOG.some((game) => game.id === 'connect-four'), false);
 });
 

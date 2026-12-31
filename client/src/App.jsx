@@ -27,6 +27,12 @@ import {
   CheckCircle2,
   Home,
   MessageCircle,
+  KeyRound,
+  Image,
+  Link2,
+  Grid2x2,
+  Tag,
+  HelpCircle,
 } from 'lucide-react';
 import { initDiscordSession, getSocketPath, updateDiscordPresence } from './lib/discord.js';
 import { TEXT } from './lib/i18n.js';
@@ -37,6 +43,10 @@ import TriviaClashGame from './games/TriviaClashGame.jsx';
 import ImpostorWordGame from './games/ImpostorWordGame.jsx';
 import TicTacToeGame from './games/TicTacToeGame.jsx';
 import ReactionArenaGame from './games/ReactionArenaGame.jsx';
+import {
+  CodeBreakerGame, PixelRevealGame, WordChainGame,
+  MemorySequenceGame, GuessPriceGame, WhoAmIGame,
+} from './games/NewGames.jsx';
 
 const GAME_ICONS = {
   'draw-guess': Palette,
@@ -44,6 +54,12 @@ const GAME_ICONS = {
   'impostor-word': UserSearch,
   'tic-tac-toe': Hash,
   'reaction-arena': Zap,
+  'code-breaker': KeyRound,
+  'pixel-reveal': Image,
+  'word-chain': Link2,
+  'memory-sequence': Grid2x2,
+  'guess-price': Tag,
+  'who-am-i': HelpCircle,
 };
 
 const REACTIONS = ['🔥', '😂', '👏', '😮', '🎯', '👑', '⚡', '❤️'];
@@ -555,6 +571,7 @@ export default function App() {
               <div className="tabs-row" ref={gamesRef}>
                 {[
                   { id: 'all', label: `${t.catAll} (${room.catalog.length})` },
+                  { id: 'new', label: t.catNew },
                   { id: 'party', label: t.catParty },
                   { id: 'strategy', label: t.catStrategy },
                   { id: 'speed', label: t.catSpeed },
@@ -641,7 +658,7 @@ export default function App() {
               </div>
 
               <div className="setup-grid">
-                {['trivia-clash', 'draw-guess', 'impostor-word', 'reaction-arena'].includes(selectedGame.id) && (
+                {['trivia-clash', 'draw-guess', 'impostor-word', 'reaction-arena', 'code-breaker', 'pixel-reveal', 'guess-price', 'who-am-i'].includes(selectedGame.id) && (
                   <div className="setting-box">
                     <label>{t.rounds}</label>
                     <div className="chip-group">
@@ -760,6 +777,24 @@ export default function App() {
               )}
               {room.gameState.type === 'reaction-arena' && (
                 <ReactionArenaGame socket={socketRef.current} room={room} myId={myId} lang={lang} />
+              )}
+              {room.gameState.type === 'code-breaker' && (
+                <CodeBreakerGame socket={socketRef.current} room={room} myId={myId} lang={lang} />
+              )}
+              {room.gameState.type === 'pixel-reveal' && (
+                <PixelRevealGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+              )}
+              {room.gameState.type === 'word-chain' && (
+                <WordChainGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+              )}
+              {room.gameState.type === 'memory-sequence' && (
+                <MemorySequenceGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+              )}
+              {room.gameState.type === 'guess-price' && (
+                <GuessPriceGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+              )}
+              {room.gameState.type === 'who-am-i' && (
+                <WhoAmIGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
             </div>
           ) : room.phase === 'results' && room.lastResults ? (

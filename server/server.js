@@ -211,6 +211,12 @@ export function createApp({ enableStatic = true } = {}) {
     socket.on('impostor:vote', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorVote(room, userId, p.targetId); });
     socket.on('impostor:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorFinalGuess(room, userId, p.guess); });
     socket.on('reaction:tap', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.tapReaction(room, userId, typeof p.color === 'string' ? p.color : ''); });
+    socket.on('code:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitCodeGuess(room, userId, p.colors); });
+    socket.on('pixel:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPixelGuess(room, userId, p.text); });
+    socket.on('chain:word', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitChainWord(room, userId, p.text); });
+    socket.on('memory:press', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.pressMemoryPad(room, userId, p.pad); });
+    socket.on('price:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPriceGuess(room, userId, p.value); });
+    socket.on('who:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitWhoGuess(room, userId, p.text); });
     socket.on('disconnect', () => rooms.leaveRoom(socket));
   });
 

@@ -1,0 +1,389 @@
+import React, { useEffect, useState } from 'react';
+import { sfx } from '../lib/sound.js';
+
+const nameOf = (room, id) => room.players.find((p) => p.id === id)?.name || '';
+const ar = (lang) => lang === 'ar';
+
+function TopBar({ gs, lang, children }) {
+  return (
+    <div className="game-topbar">
+      <span className="pill">
+        {gs.totalRounds > 0
+          ? (ar(lang) ? `جولة ${gs.round} / ${gs.totalRounds}` : `Round ${gs.round} / ${gs.totalRounds}`)
+          : (ar(lang) ? `المستوى ${gs.round}` : `Level ${gs.round}`)}
+      </span>
+      <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>{children}</span>
+    </div>
+  );
+}
+
+function GuessForm({ onSubmit, placeholder, disabled, buttonLabel, numeric = false }) {
+  const [value, setValue] = useState('');
+  return (
+    <form
+      style={{ display: 'flex', gap: 8 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!value.trim()) return;
+        onSubmit(value.trim());
+        setValue('');
+      }}
+    >
+      <input
+        className="input"
+        style={{ flex: 1 }}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder={placeholder}
+        disabled={disabled}
+        inputMode={numeric ? 'numeric' : undefined}
+        maxLength={40}
+      />
+      <button type="submit" className="btn btn-primary" disabled={disabled}>{buttonLabel}</button>
+    </form>
+  );
+}
+
+function WrongGuesses({ gs, room, lang }) {
+  if (!gs.wrongGuesses?.length) return null;
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+      {gs.wrongGuesses.map((g, i) => (
+        <span key={i} className="pill" style={{ opacity: 0.75 }}>
+          ❌ {nameOf(room, g.by)}: {g.text}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// ---------- فك الشفرة الجماعي ----------
+export function CodeBreakerGame({ socket, room, myId, lang }) {
+  const gs = room.gameState;
+  const [picked, setPicked] = useState([]);
+  const colors = gs.colors || [];
+  const colorOf = (id) => colors.find((c) => c.id === id);
+  const toggle = (id) => {
+    sfx.click();
+    setPicked((cur) => (cur.includes(id) ? cur.filter((c) => c !== id) : cur.length < 4 ? [...cur, id] : cur));
+  };
+  const submit = () => {
+    if (picked.length !== 4) return;
+    sfx.click();
+    socket.emit('code:guess', { colors: picked });
+    setPicked([]);
+  };
+  const dot = (id, size = 34) => (
+    <span style={{
+      width: size, height: size, borderRadius: '50%', display: 'inline-block',
+      background: colorOf(id)?.hex || '#444', border: '2px solid rgba(255,255,255,.35)',
+    }} />
+  );
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <TopBar gs={gs} lang={lang}>
+        {ar(lang)
+          ? `محاولة ${gs.guesses.length} / ${gs.maxAttempts} — اختاروا 4 ألوان بدون تكرار`
+          : `Attempt ${gs.guesses.length} / ${gs.maxAttempts} — pick 4 different colors`}
+      </TopBar>
+      {gs.subPhase === 'round_end' ? (
+        <div className="panel" style={{ textAlign: 'center', padding: 20 }}>
+          <div style={{ fontSize: 20, fontWeight: 900, marginBottom: 10 }}>
+            {gs.won ? (ar(lang) ? '🎉 فككتم الشفرة!' : '🎉 Code cracked!') : (ar(lang) ? '🔐 الشفرة كانت:' : '🔐 The code was:')}
+          </div>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>{(gs.code || []).map((id, i) => <span key={i}>{dot(id, 40)}</span>)}</div>
+        </div>
+      ) : (
+        <>
+          <div className="panel" style={{ padding: 16, textAlign: 'center' }}>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 14, minHeight: 40 }}>
+              {[0, 1, 2, 3].map((i) => (
+                <span key={i} style={{
+                  width: 40, height: 40, borderRadius: '50%', display: 'inline-block',
+                  background: picked[i] ? colorOf(picked[i])?.hex : 'rgba(255,255,255,.08)',
+                  border: '2px dashed rgba(255,255,255,.35)',
+                }} />
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
+              {colors.map((c) => (
+                <button key={c.id} onClick={() => toggle(c.id)} aria-label={ar(lang) ? c.ar : c.en}
+                  style={{
+                    width: 48, height: 48, borderRadius: '50%', background: c.hex, cursor: 'pointer',
+                    border: picked.includes(c.id) ? '3px solid #fff' : '3px solid transparent',
+                    opacity: picked.includes(c.id) ? 0.45 : 1,
+                  }} />
+              ))}
+            </div>
+            <button className="btn btn-primary" disabled={picked.length !== 4} onClick={submit} style={{ padding: '12px 28px' }}>
+              {ar(lang) ? 'جرّب الشفرة 🔓' : 'Try code 🔓'}
+            </button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {[...gs.guesses].reverse().map((g, i) => (
+              <div key={i} className="player-row" style={{ justifyContent: 'space-between' }}>
+                <span style={{ display: 'flex', gap: 5 }}>{g.colors.map((id, j) => <span key={j}>{dot(id, 24)}</span>)}</span>
+                <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{nameOf(room, g.by)}</span>
+                <span style={{ fontWeight: 800, fontSize: 13 }}>
+                  ✅ {g.exact} &nbsp; 🔄 {g.partial}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>
+            {ar(lang) ? '✅ = لون صح في مكانه الصح • 🔄 = لون موجود بس مكانه غلط' : '✅ = right color, right place • 🔄 = right color, wrong place'}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------- الصورة المشوشة ----------
+export function PixelRevealGame({ socket, room, myId, lang, timeLeft }) {
+  const gs = room.gameState;
+  const reveal = gs.subPhase === 'round_end';
+  const blur = reveal ? 0 : Math.max(2, Math.min(28, timeLeft * 0.95));
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <TopBar gs={gs} lang={lang}>
+        {ar(lang) ? `⏱ ${timeLeft} ثانية — خمنوا بدري لنقاط أكثر` : `⏱ ${timeLeft}s — guess early for more points`}
+      </TopBar>
+      <div style={{
+        borderRadius: 20, padding: 28, textAlign: 'center',
+        background: gs.modifier?.bg || '#171038', overflow: 'hidden',
+      }}>
+        <div style={{
+          fontSize: 130, lineHeight: 1.15,
+          filter: `blur(${blur}px) saturate(1.4)`,
+          transform: gs.flip ? 'scaleX(-1)' : 'none',
+        }}>{gs.emoji}</div>
+        <div style={{ fontWeight: 800, color: '#fff', textShadow: '0 1px 6px rgba(0,0,0,.6)' }}>
+          {ar(lang) ? gs.modifier?.ar : gs.modifier?.en}
+        </div>
+      </div>
+      {reveal ? (
+        <div className="panel" style={{ textAlign: 'center', padding: 16, fontSize: 19, fontWeight: 900 }}>
+          {gs.guessedBy
+            ? `🎉 ${nameOf(room, gs.guessedBy)} ${ar(lang) ? 'خمّنها:' : 'guessed it:'} ${ar(lang) ? gs.answer?.ar : gs.answer?.en}`
+            : `${ar(lang) ? 'انتهى الوقت! كانت:' : 'Time up! It was:'} ${ar(lang) ? gs.answer?.ar : gs.answer?.en}`}
+        </div>
+      ) : (
+        <GuessForm
+          placeholder={ar(lang) ? 'وش الصورة؟ اكتب تخمينك...' : 'What is it? Type your guess...'}
+          buttonLabel={ar(lang) ? 'خمّن' : 'Guess'}
+          onSubmit={(text) => socket.emit('pixel:guess', { text })}
+        />
+      )}
+      <WrongGuesses gs={gs} room={room} lang={lang} />
+    </div>
+  );
+}
+
+// ---------- سلسلة الكلمات ----------
+export function WordChainGame({ socket, room, myId, lang, timeLeft }) {
+  const gs = room.gameState;
+  const myTurn = gs.currentPlayerId === myId && gs.subPhase === 'playing';
+  const lastWord = gs.chain[gs.chain.length - 1]?.word || '';
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <TopBar gs={gs} lang={lang}>
+        {ar(lang) ? `السلسلة: ${gs.chain.length} كلمة • ⏱ ${timeLeft}` : `Chain: ${gs.chain.length} words • ⏱ ${timeLeft}`}
+      </TopBar>
+      <div className="panel" style={{ padding: 16, textAlign: 'center' }}>
+        <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+          {gs.subPhase === 'round_end'
+            ? (ar(lang) ? 'انتهت السلسلة!' : 'Chain ended!')
+            : myTurn
+              ? (ar(lang) ? 'دورك! كلمة تبدأ بآخر حرف من:' : 'Your turn! Start with the last letter of:')
+              : `${ar(lang) ? 'دور' : 'Turn:'} ${nameOf(room, gs.currentPlayerId)}`}
+        </div>
+        <div style={{ fontSize: 34, fontWeight: 900, margin: '6px 0' }}>{lastWord}</div>
+        {gs.notice && gs.notice.userId === myId && (
+          <div style={{ color: '#fca5a5', fontSize: 13, fontWeight: 700 }}>
+            {ar(lang) ? gs.notice.ar : gs.notice.en}
+          </div>
+        )}
+      </div>
+      {gs.subPhase === 'playing' && (
+        <GuessForm
+          placeholder={myTurn ? (ar(lang) ? 'اكتب كلمتك...' : 'Your word...') : (ar(lang) ? 'انتظر دورك...' : 'Wait your turn...')}
+          buttonLabel={ar(lang) ? 'أرسل' : 'Send'}
+          disabled={!myTurn}
+          onSubmit={(text) => socket.emit('chain:word', { text })}
+        />
+      )}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {gs.chain.map((item, i) => (
+          <span key={i} className="pill" style={i === gs.chain.length - 1 ? { borderColor: '#a78bfa', fontWeight: 900 } : undefined}>
+            {item.word}{item.by ? ` · ${nameOf(room, item.by)}` : ''}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- الذاكرة الجماعية ----------
+const MEMORY_PADS = [
+  { hex: '#ef4444', ar: 'أحمر', en: 'Red' },
+  { hex: '#3b82f6', ar: 'أزرق', en: 'Blue' },
+  { hex: '#22c55e', ar: 'أخضر', en: 'Green' },
+  { hex: '#eab308', ar: 'أصفر', en: 'Yellow' },
+];
+
+export function MemorySequenceGame({ socket, room, myId, lang, timeLeft }) {
+  const gs = room.gameState;
+  const [flash, setFlash] = useState(-1);
+  const sequenceKey = `${gs.round}-${gs.subPhase}`;
+
+  useEffect(() => {
+    if (gs.subPhase !== 'showing' || !gs.sequence?.length) return undefined;
+    let i = 0;
+    setFlash(-1);
+    const start = setTimeout(() => {
+      const interval = setInterval(() => {
+        if (i >= gs.sequence.length) {
+          clearInterval(interval);
+          setFlash(-1);
+          return;
+        }
+        setFlash(gs.sequence[i]);
+        sfx.click();
+        i += 1;
+        setTimeout(() => setFlash(-1), 380);
+      }, 650);
+      return () => clearInterval(interval);
+    }, 500);
+    return () => clearTimeout(start);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sequenceKey]);
+
+  useEffect(() => {
+    if (gs.lastPressed) {
+      setFlash(gs.lastPressed.pad);
+      const t = setTimeout(() => setFlash(-1), 300);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [gs.lastPressed?.ts]);
+
+  const myTurn = gs.subPhase === 'input' && gs.currentPlayerId === myId;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <TopBar gs={gs} lang={lang}>
+        {gs.subPhase === 'showing'
+          ? (ar(lang) ? '👀 راقبوا التسلسل...' : '👀 Watch the sequence...')
+          : gs.subPhase === 'input'
+            ? `${ar(lang) ? 'الضغطة' : 'Press'} ${gs.pressIndex + 1}/${gs.sequenceLength} • ${myTurn ? (ar(lang) ? 'دورك!' : 'Your turn!') : `${ar(lang) ? 'دور' : 'Turn:'} ${nameOf(room, gs.currentPlayerId)}`} • ⏱ ${timeLeft}`
+            : gs.failed
+              ? (ar(lang) ? '💥 غلطة! انتهت اللعبة' : '💥 Mistake! Game over')
+              : (ar(lang) ? '✅ أحسنتم! المستوى اللي بعده...' : '✅ Nice! Next level...')}
+      </TopBar>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, maxWidth: 420, margin: '0 auto', width: '100%' }}>
+        {MEMORY_PADS.map((pad, i) => (
+          <button
+            key={i}
+            aria-label={ar(lang) ? pad.ar : pad.en}
+            disabled={!myTurn}
+            onClick={() => { sfx.click(); socket.emit('memory:press', { pad: i }); }}
+            style={{
+              height: 130, borderRadius: 22, cursor: myTurn ? 'pointer' : 'default',
+              background: pad.hex,
+              opacity: flash === i ? 1 : 0.38,
+              border: flash === i ? '4px solid #fff' : '4px solid transparent',
+            }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------- خمّن السعر ----------
+export function GuessPriceGame({ socket, room, myId, lang, timeLeft }) {
+  const gs = room.gameState;
+  const reveal = gs.subPhase === 'round_end';
+  const guessed = gs.myGuess !== null && gs.myGuess !== undefined;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <TopBar gs={gs} lang={lang}>
+        {ar(lang) ? `⏱ ${timeLeft} ثانية • خمّن ${gs.guessedIds.length}/${room.players.filter((p) => !p.isBot).length}` : `⏱ ${timeLeft}s • guessed ${gs.guessedIds.length}`}
+      </TopBar>
+      <div className="panel" style={{ padding: 24, textAlign: 'center' }}>
+        <div style={{ fontSize: 90, lineHeight: 1.2 }}>{gs.product?.emoji}</div>
+        <div style={{ fontSize: 22, fontWeight: 900 }}>{ar(lang) ? gs.product?.ar : gs.product?.en}</div>
+        {reveal && (
+          <div style={{ fontSize: 19, fontWeight: 900, color: '#57f287', marginTop: 8 }}>
+            {ar(lang) ? 'السعر الحقيقي:' : 'Real price:'} {gs.price?.toLocaleString()} {ar(lang) ? 'ر.س' : 'SAR'}
+          </div>
+        )}
+      </div>
+      {!reveal && !guessed && (
+        <GuessForm
+          numeric
+          placeholder={ar(lang) ? 'خمّن السعر بالريال...' : 'Guess the price in SAR...'}
+          buttonLabel={ar(lang) ? 'خمّن 💰' : 'Guess 💰'}
+          onSubmit={(text) => socket.emit('price:guess', { value: Number(text.replace(/[^\d]/g, '')) })}
+        />
+      )}
+      {!reveal && guessed && (
+        <div className="panel" style={{ textAlign: 'center', padding: 14, fontWeight: 800 }}>
+          ✅ {ar(lang) ? `تخمينك: ${gs.myGuess.toLocaleString()} ر.س — بانتظار الباقين` : `Your guess: ${gs.myGuess.toLocaleString()} SAR — waiting`}
+        </div>
+      )}
+      {reveal && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {Object.entries(gs.guesses)
+            .sort((a, b) => Math.abs(a[1] - gs.price) - Math.abs(b[1] - gs.price))
+            .map(([uid, guess]) => (
+              <div key={uid} className="player-row" style={{ justifyContent: 'space-between' }}>
+                <span style={{ fontWeight: 700 }}>{nameOf(room, uid)}</span>
+                <span>{guess.toLocaleString()} {ar(lang) ? 'ر.س' : 'SAR'}</span>
+                <span style={{ fontWeight: 900, color: '#57f287' }}>+{gs.roundGains[uid] || 0}</span>
+              </div>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- من أنا؟ ----------
+export function WhoAmIGame({ socket, room, myId, lang, timeLeft }) {
+  const gs = room.gameState;
+  const reveal = gs.subPhase === 'round_end';
+  const clues = ar(lang) ? gs.cluesAr : gs.cluesEn;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <TopBar gs={gs} lang={lang}>
+        {ar(lang) ? `⏱ ${timeLeft} ثانية • تلميح ${gs.cluesShown}/3` : `⏱ ${timeLeft}s • clue ${gs.cluesShown}/3`}
+      </TopBar>
+      <div className="panel" style={{ padding: 20, textAlign: 'center' }}>
+        <div style={{ fontSize: 64 }}>{reveal ? '🎭' : '❓'}</div>
+        {reveal ? (
+          <div style={{ fontSize: 22, fontWeight: 900 }}>
+            {gs.guessedBy ? `🎉 ${nameOf(room, gs.guessedBy)} ${ar(lang) ? 'عرفها:' : 'got it:'} ` : `${ar(lang) ? 'انتهى الوقت! كانت:' : 'Time up! It was:'} `}
+            {ar(lang) ? gs.answer?.ar : gs.answer?.en}
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+            {(clues || []).map((clue, i) => (
+              <div key={i} className="pill" style={{ justifyContent: 'center', padding: '10px 14px', fontSize: 15 }}>
+                💡 {clue}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {!reveal && (
+        <GuessForm
+          placeholder={ar(lang) ? 'من أنا؟ اكتب تخمينك...' : 'Who am I? Type your guess...'}
+          buttonLabel={ar(lang) ? 'خمّن' : 'Guess'}
+          onSubmit={(text) => socket.emit('who:guess', { text })}
+        />
+      )}
+      <WrongGuesses gs={gs} room={room} lang={lang} />
+    </div>
+  );
+}

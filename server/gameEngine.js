@@ -3,6 +3,11 @@ import {
   DRAW_WORDS,
   IMPOSTOR_WORDS,
   TRIVIA_QUESTIONS,
+  PIXEL_SCENES,
+  PIXEL_MODIFIERS,
+  PRICE_PRODUCTS,
+  WHO_AM_I,
+  WORD_CHAIN_STARTERS,
   normalizeGuess,
 } from './gameData.js';
 import { QUIZ_QUESTION_BANKS } from './quizQuestions.js';
@@ -18,6 +23,15 @@ const REACTION_COLORS = [
   { id: 'red', hex: '#ef4444', ar: 'الأحمر', en: 'red' },
   { id: 'pink', hex: '#ec4899', ar: 'الوردي', en: 'pink' },
   { id: 'purple', hex: '#a855f7', ar: 'البنفسجي', en: 'purple' },
+];
+
+const CODE_COLORS = [
+  { id: 'red', hex: '#ef4444', ar: 'أحمر', en: 'Red' },
+  { id: 'blue', hex: '#3b82f6', ar: 'أزرق', en: 'Blue' },
+  { id: 'green', hex: '#22c55e', ar: 'أخضر', en: 'Green' },
+  { id: 'yellow', hex: '#eab308', ar: 'أصفر', en: 'Yellow' },
+  { id: 'purple', hex: '#a855f7', ar: 'بنفسجي', en: 'Purple' },
+  { id: 'orange', hex: '#f97316', ar: 'برتقالي', en: 'Orange' },
 ];
 
 const AVATAR_COLORS = [
@@ -60,6 +74,7 @@ export class RoomManager {
         },
         chat: [],
         usedQuizQuestions: new Map(),
+        usedContent: {},
         gameState: null,
         timers: [],
         lastResults: null,
@@ -273,6 +288,8 @@ export class RoomManager {
     else if (QUIZ_BANK_BY_GAME[gameId]) room.settings.rounds = 6;
     else if (gameId === 'draw-guess') room.settings.rounds = Math.min(6, Math.max(2, room.players.size * 2));
     else if (gameId === 'impostor-word') room.settings.rounds = 3;
+    else if (gameId === 'code-breaker') room.settings.rounds = 3;
+    else if (['pixel-reveal', 'guess-price', 'who-am-i'].includes(gameId)) room.settings.rounds = 5;
     this.broadcastRoom(room);
   }
 
@@ -421,6 +438,12 @@ export class RoomManager {
       case 'reaction-arena':
         this.initReactionArena(room);
         break;
+      case 'code-breaker': this.initCodeBreaker(room); break;
+      case 'pixel-reveal': this.initPixelReveal(room); break;
+      case 'word-chain': this.initWordChain(room); break;
+      case 'memory-sequence': this.initMemorySequence(room); break;
+      case 'guess-price': this.initGuessPrice(room); break;
+      case 'who-am-i': this.initWhoAmI(room); break;
     }
     this.broadcastRoom(room);
     return { ok: true };
@@ -996,6 +1019,444 @@ export class RoomManager {
     this.broadcastRoom(room);
   }
 
+  // ==================== NEW COOPERATIVE GAMES ====================
+  // Content never repeats in a room: every item/variant key is tracked in
+  // room.usedContent; procedural variants (modifiers, random prices, clue
+  // orders, random codes) make exact repeats effectively impossible.
+  pickVariant(room, key, make, keyOf) {
+    room.usedContent = room.usedContent || {};
+    const used = room.usedContent[key] || (room.usedContent[key] = new Set());
+    for (let attempt = 0; attempt < 300; attempt += 1) {
+      const item = make();
+      const k = keyOf(item);
+      if (!used.has(k)) { used.add(k); return item; }
+    }
+    // All variants exhausted: reset but avoid immediately repeating the last.
+    const last = [...used].pop();
+    used.clear();
+    let item = make();
+    while (keyOf(item) === last) item = make();
+    used.add(keyOf(item));
+    return item;
+  }
+
+  addScore(room, gs, userId, pts) {
+    const p = room.players.get(userId);
+    if (p) p.score += pts;
+    gs.matchScores[userId] = (gs.matchScores[userId] || 0) + pts;
+  }
+
+  teamAward(room, gs, pts, bonusUserId = null, bonus = 0) {
+    for (const p of this.getHumanPlayers(room)) {
+      this.addScore(room, gs, p.id, pts + (p.id === bonusUserId ? bonus : 0));
+    }
+  }
+
+  roundsSetting(room, fallback, min = 1, max = 8) {
+    return Math.min(max, Math.max(min, Number(room.settings.rounds) || fallback));
+  }
+
+  // ---- فك الشفرة الجماعي ----
+  initCodeBreaker(room) {
+    room.gameState = {
+      type: 'code-breaker', round: 0, totalRounds: this.roundsSetting(room, 3, 1, 6),
+      subPhase: 'playing', code: null, guesses: [], maxAttempts: 8,
+      won: false, matchScores: {}, endsAt: null,
+    };
+    this.nextCodeRound(room);
+  }
+
+  nextCodeRound(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'code-breaker') return;
+    this.clearTimers(room);
+    gs.round += 1;
+    if (gs.round > gs.totalRounds) { this.finishGame(room, gs.matchScores); return; }
+    gs.code = this.pickVariant(room, 'code-breaker',
+      () => shuffle(CODE_COLORS.map((c) => c.id)).slice(0, 4),
+      (code) => code.join(','));
+    gs.guesses = [];
+    gs.won = false;
+    gs.subPhase = 'playing';
+    gs.endsAt = Date.now() + 180000;
+    this.schedule(room, () => this.finishCodeRound(room, false), 180000);
+    this.broadcastRoom(room);
+  }
+
+  submitCodeGuess(room, userId, colors) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'code-breaker' || gs.subPhase !== 'playing') return;
+    if (!Array.isArray(colors) || colors.length !== 4) return;
+    if (!colors.every((c) => CODE_COLORS.some((x) => x.id === c))) return;
+    if (new Set(colors).size !== 4) return;
+    let exact = 0;
+    let partial = 0;
+    colors.forEach((c, i) => {
+      if (gs.code[i] === c) exact += 1;
+      else if (gs.code.includes(c)) partial += 1;
+    });
+    gs.guesses.push({ by: userId, colors: [...colors], exact, partial });
+    if (exact === 4) { this.finishCodeRound(room, true, userId); return; }
+    if (gs.guesses.length >= gs.maxAttempts) { this.finishCodeRound(room, false); return; }
+    this.broadcastRoom(room);
+  }
+
+  finishCodeRound(room, won, winnerId = null) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'code-breaker' || gs.subPhase === 'round_end') return;
+    this.clearTimers(room);
+    gs.subPhase = 'round_end';
+    gs.won = won;
+    gs.endsAt = Date.now() + 4000;
+    if (won) {
+      const pts = 60 + (gs.maxAttempts - gs.guesses.length) * 15;
+      this.teamAward(room, gs, pts, winnerId, 30);
+    }
+    this.schedule(room, () => this.nextCodeRound(room), 4000);
+    this.broadcastRoom(room);
+  }
+
+  // ---- الصورة المشوشة ----
+  initPixelReveal(room) {
+    room.gameState = {
+      type: 'pixel-reveal', round: 0, totalRounds: this.roundsSetting(room, 5),
+      subPhase: 'playing', scene: null, modifier: null, startedAt: null,
+      wrongGuesses: [], guessedBy: null, matchScores: {}, endsAt: null,
+    };
+    this.nextPixelRound(room);
+  }
+
+  nextPixelRound(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'pixel-reveal') return;
+    this.clearTimers(room);
+    gs.round += 1;
+    if (gs.round > gs.totalRounds) { this.finishGame(room, gs.matchScores); return; }
+    const pick = this.pickVariant(room, 'pixel-reveal', () => ({
+      scene: PIXEL_SCENES[Math.floor(Math.random() * PIXEL_SCENES.length)],
+      modifier: PIXEL_MODIFIERS[Math.floor(Math.random() * PIXEL_MODIFIERS.length)],
+      flip: Math.random() < 0.5,
+    }), (v) => `${v.scene.ar}|${v.modifier.id}|${v.flip ? 1 : 0}`);
+    gs.scene = pick.scene;
+    gs.modifier = pick.modifier;
+    gs.flip = pick.flip;
+    gs.wrongGuesses = [];
+    gs.guessedBy = null;
+    gs.subPhase = 'playing';
+    gs.startedAt = Date.now();
+    gs.endsAt = Date.now() + 30000;
+    this.schedule(room, () => this.finishPixelRound(room, null), 30000);
+    this.broadcastRoom(room);
+  }
+
+  submitPixelGuess(room, userId, raw) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'pixel-reveal' || gs.subPhase !== 'playing') return;
+    const text = String(raw || '').trim().slice(0, 40);
+    if (!text) return;
+    const norm = normalizeGuess(text);
+    if (norm && (norm === normalizeGuess(gs.scene.ar) || norm === normalizeGuess(gs.scene.en))) {
+      this.finishPixelRound(room, userId);
+      return;
+    }
+    gs.wrongGuesses.push({ by: userId, text });
+    if (gs.wrongGuesses.length > 12) gs.wrongGuesses = gs.wrongGuesses.slice(-12);
+    this.broadcastRoom(room);
+  }
+
+  finishPixelRound(room, winnerId) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'pixel-reveal' || gs.subPhase === 'round_end') return;
+    this.clearTimers(room);
+    gs.subPhase = 'round_end';
+    gs.guessedBy = winnerId;
+    gs.endsAt = Date.now() + 3500;
+    if (winnerId) {
+      const elapsed = Math.floor((Date.now() - gs.startedAt) / 1000);
+      const pts = Math.max(30, 150 - elapsed * 4);
+      this.teamAward(room, gs, pts, winnerId, 40);
+    }
+    this.schedule(room, () => this.nextPixelRound(room), 3500);
+    this.broadcastRoom(room);
+  }
+
+  // ---- سلسلة الكلمات ----
+  initWordChain(room) {
+    const humans = this.getHumanPlayers(room);
+    const pool = [...WORD_CHAIN_STARTERS, ...DRAW_WORDS.map((w) => w.ar)];
+    const starter = this.pickVariant(room, 'word-chain-starter',
+      () => pool[Math.floor(Math.random() * pool.length)], (w) => w);
+    room.gameState = {
+      type: 'word-chain', round: 1, totalRounds: 1, subPhase: 'playing',
+      chain: [{ word: starter, by: null }],
+      usedWords: [normalizeGuess(starter)],
+      order: humans.map((p) => p.id), turnIndex: 0,
+      notice: null, matchScores: {}, endsAt: null,
+    };
+    this.armWordChainTimer(room);
+    this.broadcastRoom(room);
+  }
+
+  wordChainTurnSeconds(gs) {
+    return Math.max(8, 20 - Math.floor(gs.chain.length / 4));
+  }
+
+  armWordChainTimer(room) {
+    const gs = room.gameState;
+    this.clearTimers(room);
+    gs.endsAt = Date.now() + this.wordChainTurnSeconds(gs) * 1000;
+    this.schedule(room, () => {
+      if (room.gameState?.type !== 'word-chain' || room.gameState.subPhase !== 'playing') return;
+      gs.subPhase = 'round_end';
+      gs.endsAt = Date.now() + 4000;
+      this.teamAward(room, gs, gs.chain.length * 5);
+      this.schedule(room, () => this.finishGame(room, gs.matchScores), 4000);
+      this.broadcastRoom(room);
+    }, this.wordChainTurnSeconds(gs) * 1000);
+  }
+
+  submitChainWord(room, userId, raw) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'word-chain' || gs.subPhase !== 'playing') return;
+    const order = gs.order.filter((id) => room.players.has(id));
+    if (!order.length) return;
+    gs.order = order;
+    const currentId = order[gs.turnIndex % order.length];
+    if (userId !== currentId) return;
+    const word = String(raw || '').trim().slice(0, 30);
+    const norm = normalizeGuess(word);
+    const lastWord = gs.chain[gs.chain.length - 1].word;
+    const need = normalizeGuess(lastWord).slice(-1);
+    const fail = (ar, en) => {
+      gs.notice = { userId, ar, en, ts: Date.now() };
+      this.broadcastRoom(room);
+    };
+    if (norm.length < 2) return fail('الكلمة قصيرة مرة، اكتب كلمة من حرفين على الأقل', 'Too short — at least 2 letters');
+    if (!norm.startsWith(need)) return fail(`لازم تبدأ بحرف «${need}»`, `Must start with “${need}”`);
+    if (gs.usedWords.includes(norm)) return fail('هذه الكلمة انقالت قبل، اختر غيرها', 'Already used — pick another');
+    gs.usedWords.push(norm);
+    gs.chain.push({ word, by: userId });
+    gs.notice = null;
+    this.addScore(room, gs, userId, 10);
+    gs.turnIndex = (gs.turnIndex + 1) % order.length;
+    this.armWordChainTimer(room);
+    this.broadcastRoom(room);
+  }
+
+  // ---- الذاكرة الجماعية ----
+  initMemorySequence(room) {
+    room.gameState = {
+      type: 'memory-sequence', round: 0, totalRounds: 0, subPhase: 'showing',
+      sequence: [], pressIndex: 0, currentPlayerId: null, lastPressed: null,
+      failed: false, matchScores: {}, endsAt: null,
+    };
+    this.nextMemoryRound(room);
+  }
+
+  nextMemoryRound(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'memory-sequence') return;
+    this.clearTimers(room);
+    gs.sequence.push(Math.floor(Math.random() * 4));
+    gs.round = gs.sequence.length;
+    gs.pressIndex = 0;
+    gs.failed = false;
+    gs.subPhase = 'showing';
+    gs.currentPlayerId = null;
+    gs.lastPressed = null;
+    const showMs = gs.sequence.length * 650 + 700;
+    gs.endsAt = Date.now() + showMs;
+    this.schedule(room, () => {
+      if (room.gameState?.type !== 'memory-sequence') return;
+      gs.subPhase = 'input';
+      this.armMemoryInput(room);
+      this.broadcastRoom(room);
+    }, showMs);
+    this.broadcastRoom(room);
+  }
+
+  armMemoryInput(room) {
+    const gs = room.gameState;
+    const humans = this.getHumanPlayers(room);
+    if (!humans.length) return;
+    gs.currentPlayerId = humans[gs.pressIndex % humans.length].id;
+    this.clearTimers(room);
+    gs.endsAt = Date.now() + 10000;
+    this.schedule(room, () => this.failMemory(room), 10000);
+  }
+
+  pressMemoryPad(room, userId, pad) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'memory-sequence' || gs.subPhase !== 'input') return;
+    if (userId !== gs.currentPlayerId) return;
+    const padIndex = Number(pad);
+    if (!Number.isInteger(padIndex) || padIndex < 0 || padIndex > 3) return;
+    gs.lastPressed = { pad: padIndex, by: userId, ts: Date.now() };
+    if (padIndex !== gs.sequence[gs.pressIndex]) { this.failMemory(room); return; }
+    this.addScore(room, gs, userId, 5);
+    gs.pressIndex += 1;
+    if (gs.pressIndex >= gs.sequence.length) {
+      this.clearTimers(room);
+      gs.subPhase = 'round_end';
+      gs.currentPlayerId = null;
+      gs.endsAt = Date.now() + 1600;
+      this.teamAward(room, gs, 20);
+      this.schedule(room, () => this.nextMemoryRound(room), 1600);
+      this.broadcastRoom(room);
+      return;
+    }
+    this.armMemoryInput(room);
+    this.broadcastRoom(room);
+  }
+
+  failMemory(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'memory-sequence' || gs.subPhase === 'round_end') return;
+    this.clearTimers(room);
+    gs.subPhase = 'round_end';
+    gs.failed = true;
+    gs.currentPlayerId = null;
+    gs.endsAt = Date.now() + 4000;
+    this.schedule(room, () => this.finishGame(room, gs.matchScores), 4000);
+    this.broadcastRoom(room);
+  }
+
+  // ---- خمّن السعر ----
+  initGuessPrice(room) {
+    room.gameState = {
+      type: 'guess-price', round: 0, totalRounds: this.roundsSetting(room, 5),
+      subPhase: 'playing', product: null, price: null, guesses: {},
+      roundGains: {}, matchScores: {}, endsAt: null,
+    };
+    this.nextPriceRound(room);
+  }
+
+  nextPriceRound(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'guess-price') return;
+    this.clearTimers(room);
+    gs.round += 1;
+    if (gs.round > gs.totalRounds) { this.finishGame(room, gs.matchScores); return; }
+    const pick = this.pickVariant(room, 'guess-price', () => {
+      const product = PRICE_PRODUCTS[Math.floor(Math.random() * PRICE_PRODUCTS.length)];
+      const raw = product.min + Math.random() * (product.max - product.min);
+      const price = Math.max(5, Math.round(raw / 5) * 5);
+      return { product, price };
+    }, (v) => `${v.product.ar}|${v.price}`);
+    gs.product = pick.product;
+    gs.price = pick.price;
+    gs.guesses = {};
+    gs.roundGains = {};
+    gs.subPhase = 'playing';
+    gs.endsAt = Date.now() + 25000;
+    this.schedule(room, () => this.finishPriceRound(room), 25000);
+    this.broadcastRoom(room);
+  }
+
+  submitPriceGuess(room, userId, raw) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'guess-price' || gs.subPhase !== 'playing') return;
+    const value = Math.round(Number(raw));
+    if (!Number.isFinite(value) || value <= 0 || value > 1000000) return;
+    gs.guesses[userId] = value;
+    const humans = this.getHumanPlayers(room);
+    if (humans.length && humans.every((p) => gs.guesses[p.id] !== undefined)) {
+      this.finishPriceRound(room);
+      return;
+    }
+    this.broadcastRoom(room);
+  }
+
+  finishPriceRound(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'guess-price' || gs.subPhase === 'round_end') return;
+    this.clearTimers(room);
+    gs.subPhase = 'round_end';
+    gs.endsAt = Date.now() + 4500;
+    const entries = Object.entries(gs.guesses)
+      .map(([uid, guess]) => ({ uid, guess, diff: Math.abs(guess - gs.price) / gs.price }))
+      .sort((a, b) => a.diff - b.diff);
+    entries.forEach((entry, idx) => {
+      const pts = Math.max(10, Math.round(150 * (1 - Math.min(entry.diff, 1))) - idx * 10);
+      gs.roundGains[entry.uid] = pts;
+      this.addScore(room, gs, entry.uid, pts);
+    });
+    this.schedule(room, () => this.nextPriceRound(room), 4500);
+    this.broadcastRoom(room);
+  }
+
+  // ---- من أنا؟ ----
+  initWhoAmI(room) {
+    room.gameState = {
+      type: 'who-am-i', round: 0, totalRounds: this.roundsSetting(room, 5),
+      subPhase: 'playing', entry: null, clueOrder: [], cluesShown: 1,
+      wrongGuesses: [], guessedBy: null, startedAt: null,
+      matchScores: {}, endsAt: null,
+    };
+    this.nextWhoRound(room);
+  }
+
+  nextWhoRound(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'who-am-i') return;
+    this.clearTimers(room);
+    gs.round += 1;
+    if (gs.round > gs.totalRounds) { this.finishGame(room, gs.matchScores); return; }
+    const pick = this.pickVariant(room, 'who-am-i', () => ({
+      entry: WHO_AM_I[Math.floor(Math.random() * WHO_AM_I.length)],
+      clueOrder: shuffle([0, 1, 2]),
+    }), (v) => `${v.entry.ar}|${v.clueOrder.join('')}`);
+    gs.entry = pick.entry;
+    gs.clueOrder = pick.clueOrder;
+    gs.cluesShown = 1;
+    gs.wrongGuesses = [];
+    gs.guessedBy = null;
+    gs.subPhase = 'playing';
+    gs.startedAt = Date.now();
+    gs.endsAt = Date.now() + 35000;
+    [12000, 24000].forEach((delay) => {
+      this.schedule(room, () => {
+        if (room.gameState?.type !== 'who-am-i' || room.gameState.subPhase !== 'playing') return;
+        gs.cluesShown = Math.min(3, gs.cluesShown + 1);
+        this.broadcastRoom(room);
+      }, delay);
+    });
+    this.schedule(room, () => this.finishWhoRound(room, null), 35000);
+    this.broadcastRoom(room);
+  }
+
+  submitWhoGuess(room, userId, raw) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'who-am-i' || gs.subPhase !== 'playing') return;
+    const text = String(raw || '').trim().slice(0, 40);
+    if (!text) return;
+    const norm = normalizeGuess(text);
+    if (norm && (norm === normalizeGuess(gs.entry.ar) || norm === normalizeGuess(gs.entry.en))) {
+      this.finishWhoRound(room, userId);
+      return;
+    }
+    gs.wrongGuesses.push({ by: userId, text });
+    if (gs.wrongGuesses.length > 12) gs.wrongGuesses = gs.wrongGuesses.slice(-12);
+    this.broadcastRoom(room);
+  }
+
+  finishWhoRound(room, winnerId) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'who-am-i' || gs.subPhase === 'round_end') return;
+    this.clearTimers(room);
+    gs.subPhase = 'round_end';
+    gs.guessedBy = winnerId;
+    const cluesAtWin = gs.cluesShown;
+    gs.cluesShown = 3;
+    gs.endsAt = Date.now() + 4000;
+    if (winnerId) {
+      const pts = [150, 100, 60][cluesAtWin - 1] || 60;
+      this.teamAward(room, gs, pts, winnerId, 40);
+    }
+    this.schedule(room, () => this.nextWhoRound(room), 4000);
+    this.broadcastRoom(room);
+  }
+
   // ==================== FINISH & SANITIZED BROADCAST ====================
   finishGame(room, matchScores = {}) {
     this.clearTimers(room);
@@ -1102,6 +1563,55 @@ export class RoomManager {
         matchScores: gs.matchScores,
         endsAt: gs.endsAt,
       };
+    }
+
+    if (gs.type === 'code-breaker') {
+      return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
+        colors: CODE_COLORS, guesses: gs.guesses, maxAttempts: gs.maxAttempts, won: gs.won,
+        code: gs.subPhase === 'round_end' ? gs.code : null,
+        matchScores: gs.matchScores, endsAt: gs.endsAt };
+    }
+    if (gs.type === 'pixel-reveal') {
+      const reveal = gs.subPhase === 'round_end';
+      return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
+        emoji: gs.scene?.emoji, flip: gs.flip, modifier: gs.modifier,
+        answer: reveal ? { ar: gs.scene?.ar, en: gs.scene?.en } : null,
+        wrongGuesses: gs.wrongGuesses, guessedBy: gs.guessedBy,
+        startedAt: gs.startedAt, matchScores: gs.matchScores, endsAt: gs.endsAt };
+    }
+    if (gs.type === 'word-chain') {
+      const order = gs.order.filter((id) => room.players.has(id));
+      return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
+        chain: gs.chain, currentPlayerId: order.length ? order[gs.turnIndex % order.length] : null,
+        turnSeconds: this.wordChainTurnSeconds(gs), notice: gs.notice,
+        matchScores: gs.matchScores, endsAt: gs.endsAt };
+    }
+    if (gs.type === 'memory-sequence') {
+      return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
+        sequence: gs.subPhase === 'input' ? [] : gs.sequence,
+        sequenceLength: gs.sequence.length, pressIndex: gs.pressIndex,
+        currentPlayerId: gs.currentPlayerId, lastPressed: gs.lastPressed, failed: gs.failed,
+        matchScores: gs.matchScores, endsAt: gs.endsAt };
+    }
+    if (gs.type === 'guess-price') {
+      const reveal = gs.subPhase === 'round_end';
+      return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
+        product: gs.product ? { emoji: gs.product.emoji, ar: gs.product.ar, en: gs.product.en } : null,
+        price: reveal ? gs.price : null,
+        guessedIds: Object.keys(gs.guesses), myGuess: gs.guesses[userId] ?? null,
+        guesses: reveal ? gs.guesses : {}, roundGains: reveal ? gs.roundGains : {},
+        matchScores: gs.matchScores, endsAt: gs.endsAt };
+    }
+    if (gs.type === 'who-am-i') {
+      const reveal = gs.subPhase === 'round_end';
+      const shown = gs.clueOrder.slice(0, gs.cluesShown);
+      return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
+        cluesAr: shown.map((i) => gs.entry?.cluesAr[i]),
+        cluesEn: shown.map((i) => gs.entry?.cluesEn[i]),
+        cluesShown: gs.cluesShown,
+        answer: reveal ? { ar: gs.entry?.ar, en: gs.entry?.en } : null,
+        wrongGuesses: gs.wrongGuesses, guessedBy: gs.guessedBy,
+        matchScores: gs.matchScores, endsAt: gs.endsAt };
     }
 
     return gs;

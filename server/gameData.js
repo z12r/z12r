@@ -81,6 +81,54 @@ export const GAMES_CATALOG = [
     descAr: '5 جولات حاسمة: انتظر اللون الأخضر واضغط بأقصى سرعة بالملي ثانية! احذر الضغط المبكر.',
     descEn: '5 intense reflex rounds: wait for green and tap in milliseconds! False starts lose the round.',
   },
+  {
+    id: 'code-breaker', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    durationAr: '2-4 دقائق', durationEn: '2-4 min', accent: '#7C5CFF',
+    badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
+    titleAr: 'فك الشفرة الجماعي', titleEn: 'Code Breaker',
+    descAr: 'شفرة سرية من 4 ألوان! خمنوا معاً واستفيدوا من التلميحات لفكها قبل نفاد المحاولات.',
+    descEn: 'A secret 4-color code! Guess together and use the hints to crack it before attempts run out.',
+  },
+  {
+    id: 'pixel-reveal', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    durationAr: '2-3 دقائق', durationEn: '2-3 min', accent: '#22D3EE',
+    badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
+    titleAr: 'الصورة المشوشة', titleEn: 'Pixel Reveal',
+    descAr: 'صورة مشوشة تتوضح تدريجياً، خمنوا وش هي قبل ما تكتمل واكسبوا نقاطاً أكثر!',
+    descEn: 'A blurred picture clears up over time — guess it early for more team points!',
+  },
+  {
+    id: 'word-chain', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    durationAr: '2-5 دقائق', durationEn: '2-5 min', accent: '#F056C8',
+    badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
+    titleAr: 'سلسلة الكلمات', titleEn: 'Word Chain',
+    descAr: 'كل لاعب يقول كلمة تبدأ بآخر حرف من كلمة اللي قبله، ضد مؤقت يسرع مع الوقت!',
+    descEn: 'Each word must start with the last letter of the previous one, against a shrinking timer!',
+  },
+  {
+    id: 'memory-sequence', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    durationAr: '2-4 دقائق', durationEn: '2-4 min', accent: '#34D399',
+    badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
+    titleAr: 'الذاكرة الجماعية', titleEn: 'Memory Sequence',
+    descAr: 'تسلسل ألوان يطول كل جولة، وكل لاعب مسؤول عن ضغطة بالتناوب. غلطة وحدة تنهي اللعبة!',
+    descEn: 'A color sequence grows each round and players take turns pressing. One mistake ends it!',
+  },
+  {
+    id: 'guess-price', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    durationAr: '2-3 دقائق', durationEn: '2-3 min', accent: '#FBBF24',
+    badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
+    titleAr: 'خمّن السعر', titleEn: 'Guess the Price',
+    descAr: 'منتج يظهر قدامكم، خمنوا سعره بالريال والأقرب للسعر الحقيقي يفوز بالنقاط!',
+    descEn: 'A product appears — guess its price in riyals, closest guess wins the points!',
+  },
+  {
+    id: 'who-am-i', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    durationAr: '2-4 دقائق', durationEn: '2-4 min', accent: '#FB7185',
+    badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
+    titleAr: 'من أنا؟', titleEn: 'Who Am I?',
+    descAr: 'شخصية أو شيء سري وتلميحات تظهر تدريجياً، خمنوا مين هو قبل ما تخلص التلميحات!',
+    descEn: 'A secret character or thing with clues revealed over time — guess who it is!',
+  },
 ];
 
 export const DRAW_WORDS = [
@@ -360,6 +408,119 @@ export const TRIVIA_QUESTIONS = [
 ];
 
 // Normalize Arabic & English text for forgiving guess comparison
+
+// ===== New cooperative games content banks (large; engine tracks used
+// items per room and generates variants so content never repeats) =====
+export const PIXEL_SCENES = [
+  ['🦁','أسد','Lion'],['🐘','فيل','Elephant'],['🚀','صاروخ','Rocket'],['🍕','بيتزا','Pizza'],
+  ['⚽','كرة قدم','Football'],['🎸','قيتار','Guitar'],['🏰','قلعة','Castle'],['🌋','بركان','Volcano'],
+  ['🐧','بطريق','Penguin'],['🦋','فراشة','Butterfly'],['🚁','هليكوبتر','Helicopter'],['🎡','عجلة ملاهي','Ferris wheel'],
+  ['🍦','آيس كريم','Ice cream'],['🐢','سلحفاة','Turtle'],['🎩','قبعة ساحر','Magician hat'],['🏝️','جزيرة','Island'],
+  ['🚂','قطار','Train'],['🦉','بومة','Owl'],['🍩','دونات','Donut'],['🎮','يد تحكم','Game controller'],
+  ['🌻','عباد الشمس','Sunflower'],['🐙','أخطبوط','Octopus'],['🏎️','سيارة سباق','Race car'],['🎺','بوق','Trumpet'],
+  ['🍉','بطيخ','Watermelon'],['🦄','يونيكورن','Unicorn'],['⛵','قارب شراعي','Sailboat'],['🎃','يقطين','Pumpkin'],
+  ['🐝','نحلة','Bee'],['🏀','كرة سلة','Basketball'],['🍔','برجر','Burger'],['🦩','فلامنقو','Flamingo'],
+  ['🚲','دراجة','Bicycle'],['🎨','لوحة ألوان','Paint palette'],['🌈','قوس قزح','Rainbow'],['🐳','حوت','Whale'],
+  ['🍓','فراولة','Strawberry'],['🎹','بيانو','Piano'],['🏕️','خيمة تخييم','Tent'],['🦊','ثعلب','Fox'],
+  ['🚑','سيارة إسعاف','Ambulance'],['🍿','فشار','Popcorn'],['🎯','هدف','Target'],['🐸','ضفدع','Frog'],
+  ['🌵','صبار','Cactus'],['🎈','بالون','Balloon'],['🦒','زرافة','Giraffe'],['🍰','كيكة','Cake'],
+].map(([emoji, ar, en]) => ({ emoji, ar, en }));
+
+export const PIXEL_MODIFIERS = [
+  { id: 'sunset', ar: 'وقت الغروب', en: 'at sunset', bg: 'linear-gradient(160deg,#7c2d12,#db2777 55%,#312e81)' },
+  { id: 'night', ar: 'تحت النجوم', en: 'under the stars', bg: 'linear-gradient(160deg,#020617,#1e3a8a 60%,#581c87)' },
+  { id: 'ocean', ar: 'قرب البحر', en: 'by the sea', bg: 'linear-gradient(160deg,#082f49,#0369a1 55%,#22d3ee)' },
+  { id: 'forest', ar: 'في الغابة', en: 'in the forest', bg: 'linear-gradient(160deg,#052e16,#166534 55%,#65a30d)' },
+  { id: 'desert', ar: 'في الصحراء', en: 'in the desert', bg: 'linear-gradient(160deg,#451a03,#b45309 55%,#facc15)' },
+  { id: 'snow', ar: 'في الثلج', en: 'in the snow', bg: 'linear-gradient(160deg,#0c4a6e,#38bdf8 55%,#e0f2fe)' },
+  { id: 'party', ar: 'في حفلة', en: 'at a party', bg: 'linear-gradient(160deg,#4a044e,#c026d3 55%,#f472b6)' },
+  { id: 'city', ar: 'في المدينة', en: 'in the city', bg: 'linear-gradient(160deg,#111827,#374151 55%,#7c3aed)' },
+];
+
+// price = [min, max] SAR; actual price randomized per appearance
+export const PRICE_PRODUCTS = [
+  ['📱','جوال ذكي','Smartphone',900,5200],['🎧','سماعات لاسلكية','Wireless earbuds',120,1100],
+  ['⌚','ساعة ذكية','Smartwatch',350,2600],['💻','لابتوب','Laptop',1800,9500],
+  ['🎮','جهاز ألعاب','Game console',1400,2800],['👟','حذاء رياضي','Sneakers',180,950],
+  ['🕶️','نظارة شمسية','Sunglasses',60,1400],['🎒','شنطة ظهر','Backpack',70,650],
+  ['☕','آلة قهوة','Coffee machine',250,3200],['🚲','دراجة هوائية','Bicycle',450,4200],
+  ['📷','كاميرا','Camera',900,12000],['🛋️','كنبة','Sofa',900,7500],
+  ['🧥','جاكيت شتوي','Winter jacket',150,1200],['⌨️','كيبورد ميكانيكي','Mechanical keyboard',180,1100],
+  ['🖱️','ماوس ألعاب','Gaming mouse',90,650],['📺','تلفزيون ٥٥ بوصة','55-inch TV',1300,6500],
+  ['🧳','شنطة سفر','Suitcase',180,1300],['⚽','كرة قدم أصلية','Official football',80,650],
+  ['🎸','قيتار','Guitar',350,4500],['🚁','درون','Drone',400,7000],
+  ['🧴','عطر فاخر','Luxury perfume',220,1800],['💍','خاتم ذهب','Gold ring',700,9000],
+  ['🏋️','دمبل قابل للتعديل','Adjustable dumbbell',250,1600],['🪑','كرسي مكتب','Office chair',350,2800],
+  ['🔦','كشاف قوي','Flashlight',40,450],['🧢','كاب','Cap',35,320],
+  ['👓','نظارة طبية','Eyeglasses',200,1900],['🎤','مايكروفون','Microphone',180,1800],
+  ['🔊','سماعة بلوتوث','Bluetooth speaker',90,1400],['⌚','ساعة يد كلاسيكية','Classic watch',250,15000],
+  ['🛴','سكوتر كهربائي','Electric scooter',700,3500],['🏕️','خيمة تخييم','Camping tent',220,1800],
+  ['🍳','مقلاة هوائية','Air fryer',180,950],['🧹','مكنسة روبوت','Robot vacuum',650,4200],
+  ['📚','مجموعة كتب','Book set',90,750],['🎨','طقم ألوان احترافي','Pro art set',70,850],
+  ['🧸','دمية كبيرة','Large plush toy',60,550],['🚗','سيارة أطفال كهربائية','Kids electric car',350,2200],
+  ['💡','إضاءة ذكية','Smart light',60,650],['🧊','ثلاجة صغيرة','Mini fridge',450,1900],
+  ['⌚','سوار لياقة','Fitness band',90,650],['🎧','سماعات رأس','Headphones',150,2200],
+  ['🖨️','طابعة','Printer',300,2200],['📡','راوتر واي فاي','Wi-Fi router',180,1600],
+  ['🧤','قفازات جلد','Leather gloves',60,650],['👞','حذاء رسمي','Formal shoes',180,1600],
+  ['🏸','مضرب تنس','Tennis racket',150,1400],['🎣','صنارة صيد','Fishing rod',90,1100],
+].map(([emoji, ar, en, min, max]) => ({ emoji, ar, en, min, max }));
+
+// [ar, en, cluesAr(3), cluesEn(3)]
+export const WHO_AM_I = [
+  ['الأسد','Lion',['أعيش في السافانا','يلقبوني بملك الغابة','زئيري ينسمع من بعيد'],['I live in the savanna','Called king of the jungle','My roar carries far']],
+  ['البطريق','Penguin',['أعيش في البرد الشديد','ما أقدر أطير رغم إني طائر','أمشي متمايل'],['I live in extreme cold','A bird that cannot fly','I waddle when I walk']],
+  ['القهوة','Coffee',['مشروب يصحصح الناس','أصلّي من حبوب محمصة','فيه كافيين'],['A drink that wakes people up','Made from roasted beans','I contain caffeine']],
+  ['القمر','Moon',['أظهر في الليل','أدور حول الأرض','أطواري تتغير كل شهر'],['I appear at night','I orbit Earth','My phases change monthly']],
+  ['الطائرة','Airplane',['أطير فوق السحاب','لي جناحين ومحركات','أنقل الناس بين المدن'],['I fly above clouds','I have wings and engines','I carry people between cities']],
+  ['الروبوت','Robot',['أشتغل بالكهرباء والبرمجة','ما أنام ولا أتعب','أقدر أقلد حركات الإنسان'],['I run on electricity and code','I never sleep or tire','I can mimic human movement']],
+  ['البحر','Sea',['مائي مالح','فيّ أمواج ومد وجزر','تعيش فيّ أسماك كثيرة'],['My water is salty','I have waves and tides','Many fish live in me']],
+  ['الشمس','Sun',['أنا نجم','أعطي الأرض نور وحرارة','تشرق من الشرق'],['I am a star','I give Earth light and heat','I rise in the east']],
+  ['الفيل','Elephant',['أكبر حيوان بري','لي خرطوم طويل','ذاكرتي قوية'],['Largest land animal','I have a long trunk','My memory is strong']],
+  ['الجمل','Camel',['أتحمل العطش أيام','أعيش في الصحراء','يسموني سفينة الصحراء'],['I endure thirst for days','I live in the desert','Called the ship of the desert']],
+  ['الكمبيوتر','Computer',['لي شاشة وكيبورد','أعالج المعلومات بسرعة','أشتغل ببرامج'],['I have a screen and keyboard','I process information fast','I run programs']],
+  ['المفتاح','Key',['أفتح الأقفال','أنا صغير ومعدني','بدوني ما تدخل البيت'],['I open locks','Small and made of metal','Without me you cannot enter']],
+  ['المظلة','Umbrella',['أحميك من المطر','أنفتح وأنقفل','أحياناً أحمي من الشمس'],['I protect you from rain','I open and close','Sometimes I block the sun']],
+  ['الساعة','Clock',['أقيس الوقت','لي عقارب أو أرقام','أدق كل ثانية'],['I measure time','I have hands or digits','I tick every second']],
+  ['الكتاب','Book',['لي صفحات وغلاف','تقرأني لتتعلم','أحكي قصص ومعلومات'],['I have pages and a cover','You read me to learn','I tell stories and facts']],
+  ['الدراجة','Bicycle',['لي عجلتين','تمشي بالبدالات','ما تحتاج بنزين'],['I have two wheels','I move by pedals','I need no fuel']],
+  ['الثلاجة','Refrigerator',['أحفظ الأكل بارد','أشتغل بالكهرباء طول اليوم','لي باب وفريزر'],['I keep food cold','I run on electricity all day','I have a door and freezer']],
+  ['النحلة','Bee',['أصنع العسل','أطير من زهرة لزهرة','لسعتي مؤلمة'],['I make honey','I fly flower to flower','My sting hurts']],
+  ['الأخطبوط','Octopus',['لي ثمانية أذرع','أعيش في البحر','أغير لوني للتمويه'],['I have eight arms','I live in the sea','I change color to hide']],
+  ['الصاروخ','Rocket',['أطلع للفضاء','أحمل رواد وأقمار','وقودي قوي جداً'],['I go to space','I carry astronauts and satellites','My fuel is powerful']],
+  ['البركان','Volcano',['أطلع حمم نارية','أنا جبل غاضب أحياناً','رمادي يغطي السماء'],['I erupt lava','An angry mountain sometimes','My ash covers the sky']],
+  ['الفراشة','Butterfly',['كنت دودة قبل','أجنحتي ملونة','أطير بين الورود'],['I was a caterpillar before','My wings are colorful','I flutter among flowers']],
+  ['البومة','Owl',['أصحى في الليل','عيوني كبيرة','أدور رأسي كثير'],['I wake at night','My eyes are big','I turn my head a lot']],
+  ['الزرافة','Giraffe',['رقبتي طويلة جداً','أكل أوراق الشجر العالية','جسمي مرقط'],['My neck is very long','I eat high tree leaves','My body is spotted']],
+  ['الكنغر','Kangaroo',['أقفز بقوة','أحمل صغيري في جيب','أعيش في أستراليا'],['I jump powerfully','I carry my baby in a pouch','I live in Australia']],
+  ['التمساح','Crocodile',['أسناني حادة','أعيش قرب الأنهار','جلدي قاسي'],['My teeth are sharp','I live near rivers','My skin is tough']],
+  ['العنكبوت','Spider',['لي ثمانية أرجل','أبني شبكة للصيد','بعضي سام'],['I have eight legs','I build a web to hunt','Some of me are venomous']],
+  ['المصباح','Lamp',['أعطي نور في الظلام','أشتغل بالكهرباء','تحطني على المكتب'],['I give light in darkness','I run on electricity','I sit on desks']],
+  ['المرآة','Mirror',['تشوف نفسك فيّ','أعكس الصورة','أنا من زجاج'],['You see yourself in me','I reflect images','I am made of glass']],
+  ['القلم','Pen',['تكتب فيّ','حبري يخلص مع الوقت','أنا أداة الطالب الأولى'],['You write with me','My ink runs out','A student\u2019s first tool']],
+  ['الحقيبة','Bag',['تحمل أغراضك فيّ','لي سحاب وجيوب','تاخذني للمدرسة والسفر'],['You carry things in me','I have zips and pockets','Taken to school and travel']],
+  ['الخيمة','Tent',['تنام فيّ بالبر','أنصب بالأوتاد','أحميك من الهواء والمطر'],['You sleep in me outdoors','Pitched with pegs','I shield from wind and rain']],
+  ['الشمعة','Candle',['أذوب وأنا أنور','شعلتي صغيرة','أصنع من الشمع'],['I melt while I shine','My flame is small','I am made of wax']],
+  ['البوصلة','Compass',['أدلك على الاتجاهات','إبرتي تشير للشمال','يستخدمني المسافرون'],['I show directions','My needle points north','Travelers use me']],
+  ['المجهر','Microscope',['تكبر الأشياء الصغيرة','تشوف فيّ الخلايا','يستخدمني العلماء'],['I magnify tiny things','You see cells through me','Scientists use me']],
+  ['التلسكوب','Telescope',['أقرب النجوم والكواكب','أنظر للسماء','لي عدسات كبيرة'],['I bring stars closer','I look at the sky','I have big lenses']],
+  ['الجسر','Bridge',['أربط ضفتين','تمر السيارات فوقي','أمر فوق النهر'],['I connect two banks','Cars cross over me','I span a river']],
+  ['المنارة','Lighthouse',['أرشد السفن في الليل','نوري يدور','أقف على الشاطئ'],['I guide ships at night','My light rotates','I stand on the shore']],
+  ['الطاحونة','Windmill',['أدور مع الهواء','أطحن القمح قديماً','أجنحتي كبيرة'],['I spin with the wind','I ground wheat long ago','My blades are big']],
+  ['الغواصة','Submarine',['أمشي تحت الماء','لي منظار للسطح','يستخدمني الجيش والعلماء'],['I travel underwater','I have a periscope','Used by navy and scientists']],
+  ['المنطاد','Hot air balloon',['أطير بالهواء الساخن','لي سلة للركاب','أتحرك مع الريح'],['I fly with hot air','I have a passenger basket','I drift with the wind']],
+  ['البيانو','Piano',['لي مفاتيح بيضاء وسوداء','أنا آلة موسيقية كبيرة','تعزف عليّ بالأصابع'],['I have white and black keys','A large musical instrument','Played with fingers']],
+  ['الكمان','Violin',['لي أربعة أوتار','يعزف عليّ بقوس','صوتي حزين وجميل'],['I have four strings','Played with a bow','My sound is sad and beautiful']],
+  ['الشطرنج','Chess',['لعبة ذكاء وتخطيط','فيّ ملك ووزير','رقعتي ٦٤ مربع'],['A game of strategy','I have a king and queen','My board has 64 squares']],
+].map(([ar, en, cluesAr, cluesEn]) => ({ ar, en, cluesAr, cluesEn }));
+
+export const WORD_CHAIN_STARTERS = [
+  'كتاب','مدرسة','قهوة','سيارة','باب','نور','قمر','شمس','بحر','جبل','نهر','ورد','سلام','حلم','نجم',
+  'طير','سماء','أرض','ماء','نار','ريح','مطر','ثلج','رمل','ذهب','فضة','ليل','نهار','صديق','بيت',
+  'طريق','مدينة','قرية','سوق','حديقة','شجرة','زهرة','فاكهة','خبز','حليب','سكر','ملح','عسل','تمر',
+  'جمل','حصان','قطة','كلب','سمكة','فراشة','نحلة','أسد','ذئب','ثعلب','غزال','صقر','حمامة','بطريق',
+  'سفينة','طائرة','قطار','دراجة','جسر','برج','قصر','خيمة','مفتاح','ساعة',
+];
+
 export function normalizeGuess(str = '') {
   return String(str)
     .trim()
