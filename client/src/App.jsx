@@ -360,13 +360,13 @@ export default function App() {
   useEffect(() => {
     if (!session?.discordSdk || !room) return;
     const gameName = selectedGame ? (lang === 'ar' ? selectedGame.titleAr : selectedGame.titleEn) : '';
-    const group = room.groupName || 'مركز الألعاب الجماعية';
+    const group = room.groupName || 'قروب العيال';
     if (room.phase === 'playing' && gameName) {
       updateDiscordPresence(session.discordSdk, `يلعب ${gameName}`, group);
     } else if ((room.phase === 'setup' || room.phase === 'results') && gameName) {
       updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, gameName);
     } else {
-      updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, 'في مركز الألعاب الجماعية');
+      updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, 'في قروب العيال');
     }
   }, [session?.discordSdk, room?.phase, room?.groupName, selectedGame?.id, lang]);
 
@@ -572,7 +572,7 @@ export default function App() {
               </section>
             </div>
 
-            <footer className="join-footer"><span>{lang === 'ar' ? 'مركز الألعاب الجماعية' : 'PARTY GAMES HUB'} <i>•</i> {lang === 'ar' ? 'العبوا معًا' : 'PLAY TOGETHER'}</span><span>{lang === 'ar' ? 'غرفة واحدة. ضحك كثير.' : 'ONE ROOM. ALL THE FUN.'}</span></footer>
+            <footer className="join-footer"><span>{lang === 'ar' ? 'قروب العيال' : 'PARTY GAMES HUB'} <i>•</i> {lang === 'ar' ? 'العبوا معًا' : 'PLAY TOGETHER'}</span><span>{lang === 'ar' ? 'غرفة واحدة. ضحك كثير.' : 'ONE ROOM. ALL THE FUN.'}</span></footer>
           </div>
         </div>
       )}
@@ -582,7 +582,7 @@ export default function App() {
         <div className="brand">
           <div className="brand-logo">ZZ</div>
           <div>
-            <div className="brand-title">{room?.groupName || (lang === 'ar' ? 'مركز الألعاب الجماعية' : 'Party Games Hub')}</div>
+            <div className="brand-title">{room?.groupName || (lang === 'ar' ? 'قروب العيال' : 'Party Games Hub')}</div>
             <div className="brand-sub">{t.brandSub}</div>
           </div>
         </div>

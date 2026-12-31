@@ -1,6 +1,6 @@
 export const TEXT = {
   ar: {
-    brandSub: 'مركز الألعاب الجماعية',
+    brandSub: 'قروب العيال',
     discordLive: 'متصل عبر Discord',
     browserPreview: 'وضع المعاينة والمتصفح',
     playersOnline: 'لاعبين في الجلسة',
@@ -47,7 +47,7 @@ export const TEXT = {
     kickPlayer: 'طرد',
     kickedNotice: 'تم إخراجك من الغرفة',
     kickedSub: 'يمكنك الانضمام من جديد عبر فتح النشاط مرة أخرى.',
-    joinModalTitle: 'مرحباً بك في مركز الألعاب الجماعية',
+    joinModalTitle: 'مرحباً بك في قروب العيال',
     joinModalSub: 'أدخل اسمك للانضمام إلى الغرفة الجماعية وتجربة الألعاب مع أصدقائك',
     yourName: 'اسمك في اللعب',
     roomInput: 'رمز الغرفة (لمشاركة أصدقائك)',
