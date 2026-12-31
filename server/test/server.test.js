@@ -204,7 +204,10 @@ test('Socket.IO integration: drawing, cleanup, and host-only player kicking', as
   const disconnected = once(a, 'room:state');
   b.disconnect();
   const afterLeave = await disconnected;
-  assert.equal(afterLeave.players.some((player) => player.id === 'demo:guest'), false);
+  // Disconnect grace: player is kept (marked disconnected), not wiped.
+  const guestAfter = afterLeave.players.find((player) => player.id === 'demo:guest');
+  assert.ok(guestAfter);
+  assert.equal(guestAfter.connected, false);
 
   c = connect(url, { transports: ['websocket'] });
   d = connect(url, { transports: ['websocket'] });
@@ -312,4 +315,175 @@ test('hidden treasure never leaks positions before digging and awards team point
   assert.equal(gs.dug[gs.treasures[0]].result, 'treasure');
   assert.ok(room.players.get('111111111111111111').score > before);
   rooms.clearTimers(room);
+});
+
+// ---- Audit-fix regression tests ----
+import { isDictionaryWord, guessMatches } from '../gameEngine.js';
+import { corsOriginAllowed } from '../server.js';
+
+function roomWith(rooms, roomId, users) {
+  const sockets = users.map((u) => fakeSocket(`s-${u.id}`));
+  users.forEach((u, i) => rooms.joinRoom(sockets[i], { roomId, user: u }));
+  return { room: rooms.rooms.get(roomId), sockets };
+}
+
+test('reaction target color is hidden until go; tic-tac-toe state is explicit', () => {
+  const rooms = manager();
+  const room = rooms.getOrCreateRoom('rx');
+  room.gameState = { type: 'reaction-arena', round: 1, totalRounds: 5, subPhase: 'waiting', goAt: 123, targetColor: 'pink', times: {}, roundWinnerId: null, matchScores: {}, endsAt: null };
+  const waiting = rooms.sanitizeGameStateForUser(room, 'a');
+  assert.equal(waiting.targetColor, null);
+  assert.equal(waiting.goAt, null);
+  room.gameState.subPhase = 'go';
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'a').targetColor, 'pink');
+  room.gameState = { type: 'tic-tac-toe', size: 3, board: Array(9).fill(null), seats: ['a', 'b'], turn: 0, winner: null, winningLine: [], matchScores: {}, endsAt: 999, secret: 'x' };
+  const ttt = rooms.sanitizeGameStateForUser(room, 'a');
+  assert.equal(ttt.secret, undefined);
+  assert.equal(ttt.endsAt, 999);
+  room.gameState = { type: 'unknown-game', secret: 'leak' };
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'a').secret, undefined);
+});
+
+test('rate limits: chat burst, reactions, code cooldown, pixel cooldown, price lock', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'rl', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  for (let i = 0; i < 50; i += 1) rooms.handleChat(room, '11111', `msg ${i}`);
+  assert.ok(room.chat.filter((m) => !m.system).length <= 6);
+  room.matchParticipants = new Set(['11111', '22222']);
+  room.phase = 'playing';
+  rooms.initCodeBreaker(room);
+  const colors = ['red', 'blue', 'green', 'yellow'];
+  rooms.submitCodeGuess(room, '11111', colors);
+  rooms.submitCodeGuess(room, '11111', colors);
+  rooms.submitCodeGuess(room, '11111', colors);
+  assert.equal(room.gameState.guesses.length, 1);
+  rooms.clearTimers(room);
+  rooms.initPixelReveal(room);
+  rooms.submitPixelGuess(room, '11111', 'تخمين خاطئ');
+  rooms.submitPixelGuess(room, '11111', 'تخمين ثاني');
+  assert.equal(room.gameState.wrongGuesses.length, 1);
+  rooms.clearTimers(room);
+  rooms.initGuessPrice(room);
+  rooms.submitPriceGuess(room, '11111', 100);
+  rooms.submitPriceGuess(room, '11111', 999);
+  assert.equal(room.gameState.guesses['11111'], 100);
+  rooms.clearTimers(room);
+});
+
+test('disconnect grace keeps player, points and host; reconnect restores', () => {
+  const rooms = manager();
+  const { room, sockets } = roomWith(rooms, 'grace', [{ id: '11111', name: 'Host' }, { id: '22222', name: 'Guest' }]);
+  room.players.get('11111').score = 77;
+  rooms.leaveRoom(sockets[0]);
+  assert.equal(room.players.has('11111'), true);
+  assert.equal(room.players.get('11111').connected, false);
+  assert.equal(room.hostId, '11111');
+  const back = fakeSocket('s-back');
+  rooms.joinRoom(back, { roomId: 'grace', user: { id: '11111', name: 'Host' } });
+  assert.equal(room.players.get('11111').connected, true);
+  assert.equal(room.players.get('11111').score, 77);
+  assert.equal(room.players.get('11111').disconnectTimer, null);
+  // Grace expiry removes the player and transfers host.
+  rooms.leaveRoom(back);
+  const timer = room.players.get('11111').disconnectTimer;
+  assert.ok(timer);
+  timer._onTimeout();
+  clearTimeout(timer);
+  assert.equal(room.players.has('11111'), false);
+  assert.equal(room.hostId, '22222');
+});
+
+test('leaderboard ranking excludes spectators and late joiners', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'spec', [
+    { id: '11111', name: 'A' }, { id: '22222', name: 'B' }, { id: '33333', name: 'Spectator' },
+  ]);
+  room.selectedGameId = 'tic-tac-toe';
+  rooms.selectGame(room, '11111', 'tic-tac-toe');
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  assert.deepEqual([...room.matchParticipants].sort(), ['11111', '22222']);
+  rooms.playTicTacToeCell(room, '11111', 0);
+  rooms.playTicTacToeCell(room, '22222', 3);
+  rooms.playTicTacToeCell(room, '11111', 1);
+  rooms.playTicTacToeCell(room, '22222', 4);
+  rooms.playTicTacToeCell(room, '11111', 2);
+  assert.equal(room.gameState.winner, 0);
+  rooms.clearTimers(room);
+  // Coop: late joiner gets no team points and is not in ranking.
+  const rooms2 = manager();
+  const { room: room2 } = roomWith(rooms2, 'late', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  rooms2.selectGame(room2, '11111', 'hidden-treasure');
+  rooms2.startGame(room2, '11111');
+  rooms2.joinRoom(fakeSocket('s-late'), { roomId: 'late', user: { id: '33333', name: 'Late' } });
+  const gs = room2.gameState;
+  const treasureCell = gs.treasures[0];
+  const turnId = gs.turnOrder[gs.turnIndex];
+  rooms2.digTreasure(room2, '33333', treasureCell); // late joiner cannot dig
+  assert.equal(gs.dug[treasureCell], undefined);
+  rooms2.digTreasure(room2, turnId, treasureCell);
+  assert.equal(room2.players.get('33333').score, 0);
+  rooms2.finishGame(room2, gs.matchScores);
+  assert.deepEqual(room2.lastResults.ranking.map((r) => r.id).sort(), ['11111', '22222']);
+});
+
+test('AFK timers exist for treasure and tic-tac-toe and pass the turn', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'afk', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  rooms.selectGame(room, '11111', 'hidden-treasure');
+  rooms.startGame(room, '11111');
+  assert.ok(room.gameState.endsAt > Date.now());
+  const firstTurn = room.gameState.turnOrder[room.gameState.turnIndex];
+  const timer = room.timers[room.timers.length - 1];
+  timer._onTimeout();
+  clearTimeout(timer);
+  assert.notEqual(room.gameState.turnOrder[room.gameState.turnIndex], firstTurn);
+  rooms.clearTimers(room);
+  rooms.backToLobby(room, '11111');
+  rooms.selectGame(room, '11111', 'tic-tac-toe');
+  rooms.startGame(room, '11111');
+  assert.ok(room.gameState.endsAt > Date.now());
+  const tttTimer = room.timers[room.timers.length - 1];
+  tttTimer._onTimeout();
+  clearTimeout(tttTimer);
+  assert.equal(room.gameState.board.filter((c) => c !== null).length, 1);
+  rooms.clearTimers(room);
+});
+
+test('bots fill minimum players: impostor 2 humans, draw solo bot never draws', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'imp', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  rooms.selectGame(room, '11111', 'impostor-word');
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  assert.equal([...room.players.values()].filter((p) => p.isBot).length, 1);
+  rooms.clearTimers(room);
+  const rooms2 = manager();
+  const { room: room2 } = roomWith(rooms2, 'drawsolo', [{ id: '11111', name: 'A' }]);
+  rooms2.selectGame(room2, '11111', 'draw-guess');
+  assert.equal(rooms2.startGame(room2, '11111').ok, true);
+  assert.equal(room2.gameState.artistId, '11111');
+  rooms2.clearTimers(room2);
+});
+
+test('word-chain dictionary rejects nonsense, aliases match synonyms', () => {
+  assert.equal(isDictionaryWord('هلمة'), false);
+  assert.equal(isDictionaryWord('كتاب'), true);
+  assert.equal(isDictionaryWord('مممم'), false);
+  assert.equal(guessMatches('جيتار', 'قيتار', 'Guitar'), true);
+  assert.equal(guessMatches('سيكل', 'دراجة', 'Bicycle'), true);
+  assert.equal(guessMatches('شنطة', 'الحقيبة', 'Bag'), true);
+  assert.equal(guessMatches('بطيخ', 'قيتار', 'Guitar'), false);
+});
+
+test('CORS allows Discord origins and rejects others', () => {
+  assert.equal(corsOriginAllowed('https://123456789.discordsays.com'), true);
+  assert.equal(corsOriginAllowed('https://discord.com'), true);
+  assert.equal(corsOriginAllowed('https://zzue-activity.onrender.com'), true);
+  assert.equal(corsOriginAllowed('https://evil.example.com'), false);
+  assert.equal(corsOriginAllowed(undefined), true);
+});
+
+test('avatar images go through the proxy in the client', () => {
+  const app = fs.readFileSync(new URL('../../client/src/App.jsx', import.meta.url), 'utf8');
+  assert.equal(app.includes('src={p.avatar}'), false);
+  assert.ok(app.includes('/.proxy/api/avatar/${id}/${hash}'));
 });

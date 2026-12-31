@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { RefreshCw, ArrowLeftRight, Eye } from 'lucide-react';
 import { sfx } from '../lib/sound.js';
 
-export default function TicTacToeGame({ socket, room, myId, t }) {
+export default function TicTacToeGame({ socket, room, myId, t, timeLeft }) {
   const gs = room.gameState;
   const seats = Array.isArray(gs.seats) ? gs.seats : [];
   const board = Array.isArray(gs.board) ? gs.board : [];
@@ -37,7 +37,7 @@ export default function TicTacToeGame({ socket, room, myId, t }) {
           )}
           {gs.winner === null ? (
             <span className="pill" style={{ marginInlineStart: 8, color: isMyTurn ? '#57f287' : 'var(--text-main)' }}>
-              {isMyTurn ? t.yourTurn : `${t.waitingTurn} ${(gs.turn === 0 ? p0 : p1)?.name || ''}`}
+              {isMyTurn ? t.yourTurn : `${t.waitingTurn} ${(gs.turn === 0 ? p0 : p1)?.name || ''}`}{timeLeft ? ` • ⏱ ${timeLeft}` : ''}
             </span>
           ) : (
             <span className="pill" style={{ color: '#fbbf24' }}>
@@ -61,6 +61,7 @@ export default function TicTacToeGame({ socket, room, myId, t }) {
               className={`ttt-cell ${cell === 0 ? 'x' : cell === 1 ? 'o' : ''} ${win ? 'win' : ''}`}
               style={gs.size === 4 ? { width: 76, height: 76, fontSize: 32 } : undefined}
               disabled={!isMyTurn || cell !== null}
+              aria-label={`cell ${idx + 1}${cell === 0 ? ' X' : cell === 1 ? ' O' : ''}`}
               onClick={() => {
                 sfx.click();
                 socket.emit('ttt:play', { index: idx });

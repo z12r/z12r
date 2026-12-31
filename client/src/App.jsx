@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import {
   Palette,
@@ -40,15 +40,36 @@ import { initDiscordSession, getSocketPath, updateDiscordPresence } from './lib/
 import { TEXT } from './lib/i18n.js';
 import { sfx } from './lib/sound.js';
 
-import DrawGuessGame from './games/DrawGuessGame.jsx';
-import TriviaClashGame from './games/TriviaClashGame.jsx';
-import ImpostorWordGame from './games/ImpostorWordGame.jsx';
-import TicTacToeGame from './games/TicTacToeGame.jsx';
-import ReactionArenaGame from './games/ReactionArenaGame.jsx';
-import {
-  CodeBreakerGame, PixelRevealGame, WordChainGame,
-  MemorySequenceGame, GuessPriceGame, WhoAmIGame, HiddenTreasureGame,
-} from './games/NewGames.jsx';
+// Code-split: each game loads on demand, keeping the lobby bundle small.
+const DrawGuessGame = lazy(() => import('./games/DrawGuessGame.jsx'));
+const TriviaClashGame = lazy(() => import('./games/TriviaClashGame.jsx'));
+const ImpostorWordGame = lazy(() => import('./games/ImpostorWordGame.jsx'));
+const TicTacToeGame = lazy(() => import('./games/TicTacToeGame.jsx'));
+const ReactionArenaGame = lazy(() => import('./games/ReactionArenaGame.jsx'));
+const NewGames = () => import('./games/NewGames.jsx');
+const CodeBreakerGame = lazy(() => NewGames().then((m) => ({ default: m.CodeBreakerGame })));
+const PixelRevealGame = lazy(() => NewGames().then((m) => ({ default: m.PixelRevealGame })));
+const WordChainGame = lazy(() => NewGames().then((m) => ({ default: m.WordChainGame })));
+const MemorySequenceGame = lazy(() => NewGames().then((m) => ({ default: m.MemorySequenceGame })));
+const GuessPriceGame = lazy(() => NewGames().then((m) => ({ default: m.GuessPriceGame })));
+const WhoAmIGame = lazy(() => NewGames().then((m) => ({ default: m.WhoAmIGame })));
+const HiddenTreasureGame = lazy(() => NewGames().then((m) => ({ default: m.HiddenTreasureGame })));
+
+// Server sends avatar as a hash; the image must go through our proxy
+// (Discord's sandbox blocks direct cdn.discordapp.com images).
+export function avatarUrl(id, hash) {
+  if (!id || !hash || !/^(a_)?[a-f0-9]{16,64}$/i.test(hash)) return null;
+  return `/.proxy/api/avatar/${id}/${hash}`;
+}
+function PlayerAvatar({ player, background }) {
+  const url = avatarUrl(player.id, player.avatar);
+  return (
+    <div className="avatar" style={{ background: background || player.color || '#7c5cff' }}>
+      {url ? <img src={url} alt={player.name} onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}
+      {(player.name || '?').slice(0, 1).toUpperCase()}
+    </div>
+  );
+}
 
 const GAME_ICONS = {
   'draw-guess': Palette,
@@ -75,7 +96,6 @@ export default function App() {
   const [room, setRoom] = useState(null);
   const [category, setCategory] = useState('all');
   const [chatText, setChatText] = useState('');
-  const [copied, setCopied] = useState(false);
   const [startError, setStartError] = useState('');
   const [connectionError, setConnectionError] = useState('');
   const [kickedNotice, setKickedNotice] = useState(false);
@@ -93,7 +113,7 @@ export default function App() {
   const [joinRoom, setJoinRoom] = useState('ZZUE-LOBBY');
 
   const socketRef = useRef(null);
-  const chatEndRef = useRef(null);
+  const chatMessagesRef = useRef(null);
   const stageRef = useRef(null);
   const gamesRef = useRef(null);
   const playersRef = useRef(null);
@@ -139,14 +159,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Scroll only the chat box, never the page (page pull broke browsing).
+    const el = chatMessagesRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
   }, [room?.chat?.length]);
 
   useEffect(() => { sfx.muted = muted; }, [muted]);
 
   const refreshLeaderboard = () => {
-    fetch('/.proxy/api/leaderboard')
-      .then((r) => (r.ok ? r.json() : null))
+    const load = (url) => fetch(url).then((r) => (r.ok ? r.json() : null));
+    load('/.proxy/api/leaderboard')
+      .then((data) => data?.entries ? data : load('/api/leaderboard'))
+      .catch(() => load('/api/leaderboard').catch(() => null))
       .then((data) => { if (data?.entries) setLeaderboard(data.entries); })
       .catch(() => {});
   };
@@ -272,13 +296,6 @@ export default function App() {
         window.prompt(lang === 'ar' ? 'انسخ رابط الدعوة:' : 'Copy the invite link:', url);
       }
     }
-  };
-
-  const copyInviteLink = () => {
-    const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(room?.roomId || 'ZZUE-LOBBY')}`;
-    navigator.clipboard?.writeText(url).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
   };
 
   const myId = serverUserId || session?.user?.id;
@@ -420,7 +437,7 @@ export default function App() {
                 <div className="join-highlights">
                   <div className="join-highlight">
                     <span className="join-highlight-icon violet"><Gamepad2 size={17} /></span>
-                    <span><strong>10</strong><small>{lang === 'ar' ? 'ألعاب جماعية' : 'PARTY GAMES'}</small></span>
+                    <span><strong>12</strong><small>{lang === 'ar' ? 'ألعاب جماعية' : 'PARTY GAMES'}</small></span>
                   </div>
                   <div className="join-highlight">
                     <span className="join-highlight-icon cyan"><Users size={17} /></span>
@@ -543,22 +560,20 @@ export default function App() {
             </span>
           )}
 
-          {session?.mode === 'browser' && room && (
-            <button className="pill" onClick={copyInviteLink} title={t.copyInvite}>
-              {copied ? <Check size={13} color="#57f287" /> : <Copy size={13} />}
-              {copied ? t.copied : `${t.roomCode}: ${room.roomId}`}
-            </button>
+          {room && (
+            <span className="pill" title={t.roomCode}>{t.roomCode}: {room.roomId}</span>
           )}
 
           <button
             className="icon-btn"
             onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
             title="Switch Language"
+            aria-label={lang === 'ar' ? 'Switch to English' : 'التبديل للعربية'}
           >
             <Globe size={17} />
           </button>
 
-          <button className="pill" onClick={inviteFriends} title={t.inviteFriends}>
+          <button className="pill" onClick={inviteFriends} title={t.inviteFriends} aria-label={t.inviteFriends}>
             {inviteCopied ? <Check size={13} color="#57f287" /> : <Share2 size={13} />}
             {inviteCopied ? t.inviteCopied : t.inviteFriends}
           </button>
@@ -642,10 +657,7 @@ export default function App() {
                           <span style={{ width: 30, fontSize: 17, fontWeight: 900 }}>
                             {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
                           </span>
-                          <div className="avatar" style={{ background: '#7c5cff' }}>
-                            {e.avatar ? <img src={`/.proxy/api/avatar/${e.id}/${e.avatar}`} alt={e.name} onError={(ev) => { ev.currentTarget.style.display = 'none'; }} /> : null}
-                            {(e.name || '?').slice(0, 1).toUpperCase()}
-                          </div>
+                          <PlayerAvatar player={e} background="#7c5cff" />
                           <div style={{ flex: 1, textAlign: 'start' }}>
                             <div style={{ fontWeight: 800 }}>{e.name}{e.id === myId ? ` (${t.youBadge})` : ''}</div>
                             <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
@@ -776,11 +788,11 @@ export default function App() {
               </div>
 
               <div className="setup-grid">
-                {['trivia-clash', 'draw-guess', 'impostor-word', 'reaction-arena', 'code-breaker', 'pixel-reveal', 'guess-price', 'who-am-i', 'hidden-treasure'].includes(selectedGame.id) && (
+                {Array.isArray(selectedGame.roundsOptions) && (
                   <div className="setting-box">
                     <label>{t.rounds}</label>
                     <div className="chip-group">
-                      {[3, 5, 6, 8].map((n) => (
+                      {selectedGame.roundsOptions.map((n) => (
                         <button
                           key={n}
                           className={`chip ${Number(room.settings.rounds) === n ? 'active' : ''}`}
@@ -881,6 +893,7 @@ export default function App() {
                 )}
               </div>
 
+              <Suspense fallback={<div className="panel" style={{ textAlign: 'center', padding: 24 }}>{lang === 'ar' ? 'جارٍ تحميل اللعبة...' : 'Loading game...'}</div>}>
               {room.gameState.type === 'draw-guess' && (
                 <DrawGuessGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
@@ -891,7 +904,7 @@ export default function App() {
                 <ImpostorWordGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               {room.gameState.type === 'tic-tac-toe' && (
-                <TicTacToeGame socket={socketRef.current} room={room} myId={myId} t={t} />
+                <TicTacToeGame socket={socketRef.current} room={room} myId={myId} t={t} timeLeft={timeLeft} />
               )}
               {room.gameState.type === 'reaction-arena' && (
                 <ReactionArenaGame socket={socketRef.current} room={room} myId={myId} lang={lang} />
@@ -915,8 +928,9 @@ export default function App() {
                 <WhoAmIGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               {room.gameState.type === 'hidden-treasure' && (
-                <HiddenTreasureGame socket={socketRef.current} room={room} myId={myId} lang={lang} />
+                <HiddenTreasureGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
+              </Suspense>
             </div>
           ) : room.phase === 'results' && room.lastResults ? (
             <div className="panel" style={{ maxWidth: 680, width: '100%', margin: '0 auto', textAlign: 'center' }}>
@@ -937,9 +951,7 @@ export default function App() {
                     <span style={{ width: 28, fontSize: 18, fontWeight: 900 }}>
                       {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
                     </span>
-                    <div className="avatar" style={{ background: p.color }}>
-                      {p.avatar ? <img src={p.avatar} alt={p.name} onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}{p.name.slice(0, 1).toUpperCase()}
-                    </div>
+                    <PlayerAvatar player={p} />
                     <div style={{ flex: 1, textAlign: 'start', fontWeight: 800 }}>{p.name}</div>
                     <div style={{ textAlign: 'end' }}>
                       <div style={{ fontWeight: 900, color: '#57f287' }}>+{p.matchScore} {t.matchPts}</div>
@@ -975,10 +987,8 @@ export default function App() {
                 .slice()
                 .sort((a, b) => b.score - a.score)
                 .map((p) => (
-                  <div key={p.id} className={`player-row ${p.id === myId ? 'me' : ''}`}>
-                    <div className="avatar" style={{ background: p.color }}>
-                      {p.avatar ? <img src={p.avatar} alt={p.name} onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : null}{p.name.slice(0, 1).toUpperCase()}
-                    </div>
+                  <div key={p.id} className={`player-row ${p.id === myId ? 'me' : ''}`} style={p.connected === false ? { opacity: 0.55 } : undefined}>
+                    <PlayerAvatar player={p} />
                     <div className="player-info">
                       <div className="player-name">
                         <span>{p.name}</span>
@@ -988,6 +998,7 @@ export default function App() {
                           </span>
                         )}
                         {p.isBot && <span className="mini-tag bot">{t.botBadge}</span>}
+                        {p.connected === false && <span className="mini-tag">{lang === 'ar' ? 'منقطع' : 'offline'}</span>}
                         {p.id === myId && <span className="mini-tag">{t.youBadge}</span>}
                       </div>
                     </div>
@@ -1017,6 +1028,7 @@ export default function App() {
                 <button
                   key={emoji}
                   className="reaction-btn"
+                  aria-label={`${lang === 'ar' ? 'تفاعل' : 'React'} ${emoji}`}
                   onClick={() => socketRef.current?.emit('room:reaction', { emoji })}
                 >
                   {emoji}
@@ -1024,7 +1036,7 @@ export default function App() {
               ))}
             </div>
 
-            <div className="chat-messages">
+            <div className="chat-messages" ref={chatMessagesRef}>
               {(room?.chat || []).map((m) => (
                 <div
                   key={m.id}
@@ -1042,13 +1054,13 @@ export default function App() {
                   )}
                 </div>
               ))}
-              <div ref={chatEndRef} />
             </div>
 
             <form className="chat-form" onSubmit={handleSendChat}>
               <input
                 ref={chatInputRef}
                 className="input"
+                aria-label={t.chatPlaceholder}
                 value={chatText}
                 onChange={(e) => setChatText(e.target.value)}
                 placeholder={t.chatPlaceholder}

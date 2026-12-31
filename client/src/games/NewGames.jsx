@@ -292,8 +292,12 @@ export function MemorySequenceGame({ socket, room, myId, lang, timeLeft }) {
               background: pad.hex,
               opacity: flash === i ? 1 : 0.38,
               border: flash === i ? '4px solid #fff' : '4px solid transparent',
+              color: '#fff', fontWeight: 900, fontSize: 17,
+              textShadow: '0 1px 4px rgba(0,0,0,.55)',
             }}
-          />
+          >
+            {ar(lang) ? pad.ar : pad.en}
+          </button>
         ))}
       </div>
     </div>
@@ -389,7 +393,7 @@ export function WhoAmIGame({ socket, room, myId, lang, timeLeft }) {
 }
 
 // ---------- الكنز المخفي ----------
-export function HiddenTreasureGame({ socket, room, myId, lang }) {
+export function HiddenTreasureGame({ socket, room, myId, lang, timeLeft }) {
   const gs = room.gameState;
   const reveal = gs.subPhase === 'round_end';
   const myTurn = gs.turnId === myId && !reveal;
@@ -411,8 +415,8 @@ export function HiddenTreasureGame({ socket, room, myId, lang }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <TopBar gs={gs} lang={lang}>
         {ar(lang)
-          ? `💎 ${gs.treasuresFound}/${gs.treasuresTotal} • ⛏️ باقي ${gs.digsLeft} حفرة`
-          : `💎 ${gs.treasuresFound}/${gs.treasuresTotal} • ⛏️ ${gs.digsLeft} digs left`}
+          ? `💎 ${gs.treasuresFound}/${gs.treasuresTotal} • ⛏️ باقي ${gs.digsLeft} حفرة${!reveal && timeLeft ? ` • ⏱ ${timeLeft}` : ''}`
+          : `💎 ${gs.treasuresFound}/${gs.treasuresTotal} • ⛏️ ${gs.digsLeft} digs left${!reveal && timeLeft ? ` • ⏱ ${timeLeft}s` : ''}`}
       </TopBar>
       <div className="panel" style={{ padding: 16, textAlign: 'center' }}>
         <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 4 }}>

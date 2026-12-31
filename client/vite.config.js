@@ -34,5 +34,15 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom'],
+          socket: ['socket.io-client'],
+          discord: ['@discord/embedded-app-sdk'],
+          icons: ['lucide-react'],
+        },
+      },
+    },
   },
 });

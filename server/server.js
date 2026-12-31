@@ -66,18 +66,53 @@ async function authenticateJoin(socket, payload) {
   return discordUserFromToken(token);
 }
 
+// CORS: Discord Activity origins + same-origin/no-origin only.
+export function corsOriginAllowed(origin) {
+  if (!origin) return true;
+  try {
+    const { protocol, hostname } = new URL(origin);
+    if (protocol !== 'https:' && hostname !== 'localhost' && hostname !== '127.0.0.1') return false;
+    return hostname === 'discord.com'
+      || hostname.endsWith('.discord.com')
+      || hostname.endsWith('.discordsays.com')
+      || hostname.endsWith('.onrender.com')
+      || hostname === 'localhost'
+      || hostname === '127.0.0.1';
+  } catch { return false; }
+}
+const corsOptions = {
+  origin(origin, cb) { cb(null, corsOriginAllowed(origin)); },
+  methods: ['GET', 'POST'],
+};
+
+// Simple in-memory HTTP rate limiter (per IP + bucket).
+const httpHits = new Map();
+export function httpRateLimit(bucket, limit, windowMs) {
+  return (req, res, next) => {
+    const key = `${bucket}:${req.ip || req.socket?.remoteAddress || 'unknown'}`;
+    const now = Date.now();
+    const hits = (httpHits.get(key) || []).filter((t) => now - t < windowMs);
+    if (hits.length >= limit) return res.status(429).json({ error: 'Too many requests' });
+    hits.push(now);
+    httpHits.set(key, hits);
+    if (httpHits.size > 5000) httpHits.clear();
+    return next();
+  };
+}
+
 export function createApp({ enableStatic = true, leaderboard = new Leaderboard() } = {}) {
   const app = express();
+  app.set('trust proxy', 1);
   const server = http.createServer(app);
   const io = new SocketIOServer(server, {
-    cors: { origin: '*', methods: ['GET', 'POST'] },
+    cors: corsOptions,
     transports: ['websocket', 'polling'],
     // Keep one canonical URL. Proxies should forward /.proxy/socket.io to /socket.io.
     path: '/socket.io',
   });
   const rooms = new RoomManager(io, leaderboard);
 
-  app.use(cors());
+  app.use(cors(corsOptions));
   app.use(express.json({ limit: '32kb' }));
   app.get(['/api/health', '/.proxy/api/health'], (_req, res) => res.json({
     ok: true,
@@ -109,8 +144,8 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       return res.status(502).json({ error: 'Discord token exchange unavailable' });
     }
   }
-  app.post(['/api/token', '/.proxy/api/token'], handleTokenExchange);
-  app.get(['/api/leaderboard', '/.proxy/api/leaderboard'], async (_req, res) => {
+  app.post(['/api/token', '/.proxy/api/token'], httpRateLimit('token', 20, 60000), handleTokenExchange);
+  app.get(['/api/leaderboard', '/.proxy/api/leaderboard'], httpRateLimit('leaderboard', 120, 60000), async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
       return res.json({ ok: true, persistent: leaderboard.persistent, entries: await leaderboard.topAsync(20) });
@@ -122,7 +157,7 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
 
   // Discord's Activity sandbox blocks direct cdn.discordapp.com images,
   // so serve player avatars through our own origin.
-  app.get(['/api/avatar/:userId/:hash', '/.proxy/api/avatar/:userId/:hash'], async (req, res) => {
+  app.get(['/api/avatar/:userId/:hash', '/.proxy/api/avatar/:userId/:hash'], httpRateLimit('avatar', 240, 60000), async (req, res) => {
     const { userId, hash } = req.params;
     if (!/^\d{5,25}$/.test(userId) || !/^(a_)?[a-f0-9]{16,64}$/i.test(hash)) {
       return res.status(400).json({ error: 'Invalid avatar' });
@@ -147,12 +182,22 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       return { room: rooms.rooms.get(roomId), userId };
     };
     const payload = (value) => isObject(value) ? value : {};
+    // Per-socket spam guard for chat/reactions/guesses (engine also limits).
+    const socketHits = new Map();
+    const socketAllow = (action, limit, windowMs) => {
+      const now = Date.now();
+      const hits = (socketHits.get(action) || []).filter((t) => now - t < windowMs);
+      if (hits.length >= limit) { socketHits.set(action, hits); return false; }
+      hits.push(now);
+      socketHits.set(action, hits);
+      return true;
+    };
 
     socket.on('room:join', async (raw, cb) => {
       const input = payload(raw);
       const user = await authenticateJoin(socket, input).catch(() => null);
       if (!user) return typeof cb === 'function' && cb({ ok: false, error: 'Discord authentication required' });
-      if (socket.data.roomId) rooms.leaveRoom(socket);
+      if (socket.data.roomId) rooms.leaveRoom(socket, { immediate: true });
       const result = rooms.joinRoom(socket, { roomId: input.roomId, user });
       if (typeof cb === 'function') cb(result.error ? { ok: false, error: result.error } : { ok: true, roomId: result.room.roomId, userId: result.player.id });
     });
@@ -170,8 +215,8 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     });
     socket.on('room:start_game', (_raw, cb) => { const { room, userId } = getCtx(); if (room) { const result = rooms.startGame(room, userId); if (typeof cb === 'function') cb(result); } });
     socket.on('room:back_to_lobby', () => { const { room, userId } = getCtx(); if (room) rooms.backToLobby(room, userId); });
-    socket.on('room:chat', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.handleChat(room, userId, p.text); });
-    socket.on('room:reaction', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.sendReaction(room, userId, p.emoji); });
+    socket.on('room:chat', (raw) => { if (!socketAllow('room:chat', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.handleChat(room, userId, p.text); });
+    socket.on('room:reaction', (raw) => { if (!socketAllow('room:reaction', 10, 5000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.sendReaction(room, userId, p.emoji); });
     socket.on('draw:choose_word', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.chooseDrawWord(room, userId, int(p.index)); });
     const rejectDraw = (code) => socket.emit('draw:error', { code });
     const isActiveArtist = () => {
@@ -222,13 +267,13 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     socket.on('impostor:vote', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorVote(room, userId, p.targetId); });
     socket.on('impostor:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorFinalGuess(room, userId, p.guess); });
     socket.on('reaction:tap', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.tapReaction(room, userId, typeof p.color === 'string' ? p.color : ''); });
-    socket.on('code:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitCodeGuess(room, userId, p.colors); });
-    socket.on('pixel:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPixelGuess(room, userId, p.text); });
-    socket.on('chain:word', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitChainWord(room, userId, p.text); });
-    socket.on('memory:press', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.pressMemoryPad(room, userId, p.pad); });
-    socket.on('price:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPriceGuess(room, userId, p.value); });
-    socket.on('treasure:dig', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.digTreasure(room, userId, int(p.index)); });
-    socket.on('who:guess', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitWhoGuess(room, userId, p.text); });
+    socket.on('code:guess', (raw) => { if (!socketAllow('code:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitCodeGuess(room, userId, p.colors); });
+    socket.on('pixel:guess', (raw) => { if (!socketAllow('pixel:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPixelGuess(room, userId, p.text); });
+    socket.on('chain:word', (raw) => { if (!socketAllow('chain:word', 20, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitChainWord(room, userId, p.text); });
+    socket.on('memory:press', (raw) => { if (!socketAllow('memory:press', 30, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.pressMemoryPad(room, userId, p.pad); });
+    socket.on('price:guess', (raw) => { if (!socketAllow('price:guess', 5, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPriceGuess(room, userId, p.value); });
+    socket.on('treasure:dig', (raw) => { if (!socketAllow('treasure:dig', 20, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.digTreasure(room, userId, int(p.index)); });
+    socket.on('who:guess', (raw) => { if (!socketAllow('who:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitWhoGuess(room, userId, p.text); });
     socket.on('disconnect', () => rooms.leaveRoom(socket));
   });
 

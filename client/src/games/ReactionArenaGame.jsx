@@ -47,7 +47,8 @@ export default function ReactionArenaGame({ socket, room, myId, lang }) {
     socket.emit('reaction:tap', { color: colorId });
   };
 
-  const targetLabel = lang === 'ar' ? target.ar : target.en;
+  const revealTarget = gs.subPhase === 'go' || gs.subPhase === 'round_end';
+  const targetLabel = revealTarget ? (lang === 'ar' ? target.ar : target.en) : '';
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="game-topbar">
@@ -55,7 +56,9 @@ export default function ReactionArenaGame({ socket, room, myId, lang }) {
           <Zap size={14} /> {lang === 'ar' ? `جولة ${gs.round} / ${gs.totalRounds}` : `Round ${gs.round} / ${gs.totalRounds}`}
         </span>
         <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-          {lang === 'ar' ? `استهدف اللون ${targetLabel} — لا تنخدع بالألوان!` : `Target ${targetLabel} — ignore the decoys!`}
+          {revealTarget
+            ? (lang === 'ar' ? `استهدف اللون ${targetLabel} — لا تنخدع بالألوان!` : `Target ${targetLabel} — ignore the decoys!`)
+            : (lang === 'ar' ? 'استعد... اللون المطلوب يظهر مع الإشارة!' : 'Get ready... the target color appears on the signal!')}
         </span>
       </div>
 
@@ -105,7 +108,7 @@ export default function ReactionArenaGame({ socket, room, myId, lang }) {
         {COLORS.map((color) => (
           <button
             key={color.id}
-            className={`reaction-color-btn ${color.id === gs.targetColor ? 'target' : ''}`}
+            className={`reaction-color-btn ${revealTarget && color.id === gs.targetColor ? 'target' : ''}`}
             style={{ '--reaction-color': color.hex }}
             onPointerDown={handleTap(color.id)}
             onKeyDown={(event) => {

@@ -2362,94 +2362,41 @@ html, body, #root {
   color: #ede9ff; font-size: 13.5px; font-weight: 800;
 }
 
-/* Mobile scroll performance: heavy blur/shadows cause ghosting while
-   scrolling in the Discord mobile webview, so flatten them on small screens. */
+/* Mobile (single consolidated layer): Discord's iOS webview ghosts/
+   duplicates text with blur, translucent layers, nested scrollers and
+   overscroll/touch-action traps. Final working behavior: fixed-height
+   shell, .workspace is the one scroller with plain overflow-y:scroll,
+   solid colors, no blur/shadows/animations. Do not stack more layers. */
 @media (max-width: 900px) {
-  .game-card, .panel, .sidebar, .topbar, .dock-menu, .join-showcase-card, .join-panel {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+  html, body, #root { height: 100% !important; overflow: hidden !important; background: #0a0620 !important; }
+  .app-shell {
+    height: 100dvh !important; min-height: 0 !important;
+    display: flex; flex-direction: column; background: #0a0620 !important;
   }
-  .game-card { box-shadow: 0 8px 24px rgba(2,0,24,.45); }
+  .app-shell::before, .app-shell::after { display: none !important; }
+  .workspace {
+    flex: 1 1 auto; min-height: 0; display: block;
+    overflow-y: scroll !important; overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: auto !important;
+    touch-action: auto !important;
+    direction: rtl;
+  }
+  .stage { overflow: visible; direction: rtl; }
+  .sidebar { margin-top: 12px; overflow: visible; direction: rtl; }
+  .game-card, .panel, .sidebar, .hero-banner, .topbar, .dock-menu {
+    background: #171038 !important;
+  }
+  .game-card .btn-primary, .btn-primary { background: #6d4bd8 !important; }
+  .game-card { contain: none; }
   .game-card:hover { transform: none; }
-  .stage, .sidebar { -webkit-overflow-scrolling: touch; }
-}
-
-/* Mobile: one single scroll container (nested scrollers ghost/duplicate
-   text while scrolling in the Discord iOS webview) and no blur anywhere. */
-@media (max-width: 900px) {
   * {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-  }
-  .workspace {
-    display: block;
-    overflow-y: auto;
-    overflow-x: hidden;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-  }
-  .stage { overflow: visible; }
-  .sidebar { margin-top: 12px; overflow: visible; }
-  .game-card, .panel, .hero-banner { animation: none; transition: none; }
-}
-
-/* Mobile repaint fix: fixed masked starfield + translucent layers ghost
-   while scrolling in Discord's iOS webview. Flatten everything. */
-@media (max-width: 900px) {
-  .app-shell::before, .app-shell::after { display: none !important; }
-  html, body, #root, .app-shell { background: #0a0620 !important; }
-  .game-card, .panel, .sidebar, .hero-banner, .topbar, .dock-menu {
-    background: #171038 !important;
     box-shadow: none !important;
-  }
-  * { text-shadow: none !important; }
-}
-@media (max-width: 900px) {
-  * { box-shadow: none !important; transition: none !important; animation: none !important; }
-  .game-card .btn-primary, .btn-primary { background: #6d4bd8 !important; }
-  .game-card { contain: layout paint; }
-}
-
-/* Mobile: scroll the document itself (native iOS scrolling repaints
-   cleanly; inner scroll containers ghost in Discord's webview). */
-@media (max-width: 900px) {
-  html, body, #root { height: auto !important; overflow-x: hidden !important; overflow-y: auto !important; }
-  .app-shell { height: auto !important; min-height: 100dvh; }
-  .workspace { overflow: visible !important; }
-  .game-card { contain: none; }
-}
-
-/* Mobile scroll, final: fixed-height shell, workspace is the scroller. */
-@media (max-width: 900px) {
-  html, body, #root { height: 100% !important; overflow: hidden !important; }
-  .app-shell { height: 100dvh !important; min-height: 0 !important; display: flex; flex-direction: column; }
-  .workspace {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: block;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
-    overscroll-behavior: contain;
-  }
-  .stage, .sidebar, .game-card { touch-action: pan-y; }
-}
-@media (max-width: 900px) {
-  /* iOS RTL scroll containers can refuse upward scrolling; scroll LTR, render RTL inside. */
-  .workspace { direction: ltr; }
-  .stage, .sidebar { direction: rtl; }
-}
-
-/* iOS webview: overscroll-behavior/touch-action on the scroller can trap
-   upward scrolling (WebKit). Plain overflow-y:scroll works best. */
-@media (max-width: 900px) {
-  .workspace {
-    direction: rtl;
-    overflow-y: scroll !important;
-    overscroll-behavior: auto !important;
-    touch-action: auto !important;
-    -webkit-overflow-scrolling: touch;
+    text-shadow: none !important;
+    transition: none !important;
+    animation: none !important;
   }
   .stage, .sidebar, .game-card { touch-action: auto !important; }
 }

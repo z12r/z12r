@@ -6,7 +6,7 @@ export const GAMES_CATALOG = [
     category: 'party',
     minPlayers: 2,
     maxPlayers: 8,
-    supportsBot: false,
+    supportsBot: true,
     durationAr: '3-5 دقائق',
     durationEn: '3-5 min',
     accent: '#FF6B9D',
@@ -38,7 +38,7 @@ export const GAMES_CATALOG = [
     category: 'party',
     minPlayers: 3,
     maxPlayers: 8,
-    supportsBot: false,
+    supportsBot: true,
     durationAr: '4-6 دقائق',
     durationEn: '4-6 min',
     accent: '#EF4444',
@@ -82,7 +82,7 @@ export const GAMES_CATALOG = [
     descEn: '5 intense reflex rounds: wait for green and tap in milliseconds! False starts lose the round.',
   },
   {
-    id: 'code-breaker', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    id: 'code-breaker', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: true,
     durationAr: '2-4 دقائق', durationEn: '2-4 min', accent: '#7C5CFF',
     badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
     titleAr: 'فك الشفرة الجماعي', titleEn: 'Code Breaker',
@@ -90,7 +90,7 @@ export const GAMES_CATALOG = [
     descEn: 'A secret 4-color code! Guess together and use the hints to crack it before attempts run out.',
   },
   {
-    id: 'pixel-reveal', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    id: 'pixel-reveal', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: true,
     durationAr: '2-3 دقائق', durationEn: '2-3 min', accent: '#22D3EE',
     badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
     titleAr: 'الصورة المشوشة', titleEn: 'Pixel Reveal',
@@ -98,7 +98,7 @@ export const GAMES_CATALOG = [
     descEn: 'A blurred picture clears up over time — guess it early for more team points!',
   },
   {
-    id: 'word-chain', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    id: 'word-chain', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: true,
     durationAr: '2-5 دقائق', durationEn: '2-5 min', accent: '#F056C8',
     badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
     titleAr: 'سلسلة الكلمات', titleEn: 'Word Chain',
@@ -106,7 +106,7 @@ export const GAMES_CATALOG = [
     descEn: 'Each word must start with the last letter of the previous one, against a shrinking timer!',
   },
   {
-    id: 'memory-sequence', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    id: 'memory-sequence', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: true,
     durationAr: '2-4 دقائق', durationEn: '2-4 min', accent: '#34D399',
     badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
     titleAr: 'الذاكرة الجماعية', titleEn: 'Memory Sequence',
@@ -114,7 +114,7 @@ export const GAMES_CATALOG = [
     descEn: 'A color sequence grows each round and players take turns pressing. One mistake ends it!',
   },
   {
-    id: 'guess-price', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    id: 'guess-price', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: true,
     durationAr: '2-3 دقائق', durationEn: '2-3 min', accent: '#FBBF24',
     badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
     titleAr: 'خمّن السعر', titleEn: 'Guess the Price',
@@ -122,7 +122,7 @@ export const GAMES_CATALOG = [
     descEn: 'A product appears — guess its price in riyals, closest guess wins the points!',
   },
   {
-    id: 'who-am-i', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    id: 'who-am-i', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: true,
     durationAr: '2-4 دقائق', durationEn: '2-4 min', accent: '#FB7185',
     badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
     titleAr: 'من أنا؟', titleEn: 'Who Am I?',
@@ -130,7 +130,7 @@ export const GAMES_CATALOG = [
     descEn: 'A secret character or thing with clues revealed over time — guess who it is!',
   },
   {
-    id: 'hidden-treasure', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: false,
+    id: 'hidden-treasure', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: true,
     durationAr: '2-4 دقائق', durationEn: '2-4 min', accent: '#F59E0B',
     badgeAr: 'جديد • تعاونية', badgeEn: 'New • Co-op',
     titleAr: 'الكنز المخفي', titleEn: 'Hidden Treasure',
@@ -138,6 +138,61 @@ export const GAMES_CATALOG = [
     descEn: 'A 5x5 grid hiding treasures and bombs! Dig in turns, use the hint numbers, and grab the treasure before digs run out.',
   },
 ];
+
+// Single source of truth for round counts: UI options and server clamps agree.
+export const ROUND_LIMITS = {
+  'draw-guess': { min: 2, max: 8, options: [2, 4, 6, 8] },
+  'trivia-clash': { min: 3, max: 12, options: [3, 6, 8, 12] },
+  'impostor-word': { min: 1, max: 6, options: [1, 3, 5, 6] },
+  'reaction-arena': { min: 3, max: 8, options: [3, 5, 6, 8] },
+  'code-breaker': { min: 1, max: 6, options: [1, 3, 5, 6] },
+  'pixel-reveal': { min: 1, max: 8, options: [3, 5, 6, 8] },
+  'guess-price': { min: 1, max: 8, options: [3, 5, 6, 8] },
+  'who-am-i': { min: 1, max: 8, options: [3, 5, 6, 8] },
+  'hidden-treasure': { min: 1, max: 6, options: [1, 3, 5, 6] },
+};
+for (const game of GAMES_CATALOG) {
+  if (ROUND_LIMITS[game.id]) game.roundsOptions = ROUND_LIMITS[game.id].options;
+}
+
+// Accepted alternative answers (synonyms / spelling variants) keyed by the
+// Arabic answer, for draw-guess, pixel-reveal and who-am-i.
+export const GUESS_ALIASES = {
+  'بيتزا': ['بتزا'], 'قهوة': ['قهوه', 'كوفي'], 'برجر': ['همبرجر', 'برغر'],
+  'آيس كريم': ['ايس كريم', 'بوظة', 'جيلاتو'], 'كيك': ['كيكة', 'تورتة'],
+  'قطة': ['قط', 'بسة', 'هرة'], 'أسد': ['ليث'], 'بطريق': ['بطاريق'],
+  'سمكة قرش': ['قرش'], 'سيارة': ['عربية', 'موتر'], 'طائرة': ['طيارة'],
+  'سفينة': ['باخرة', 'مركب'], 'دراجة': ['سيكل', 'بسكليت', 'عجلة'],
+  'كمبيوتر': ['حاسوب', 'حاسب'], 'جوال': ['هاتف', 'موبايل', 'تلفون'],
+  'سماعة': ['سماعات'], 'يد تحكم': ['كنترولر', 'يدة', 'يد بلايستيشن'],
+  'كرة قدم': ['كورة', 'كرة'], 'كرة سلة': ['سلة'], 'مظلة': ['شمسية'],
+  'نظارة': ['نظارات'], 'كاميرا': ['كمرة'], 'مصباح': ['لمبة', 'فانوس'],
+  'نخلة': ['نخل'], 'قوس قزح': ['قوس المطر'], 'جيتار': ['قيتار', 'غيتار'],
+  'ألماسة': ['الماس', 'ألماس'], 'قيتار': ['جيتار', 'غيتار'],
+  'هليكوبتر': ['مروحية', 'هليكوبتر'], 'عجلة ملاهي': ['عجلة دوارة', 'دولاب هواء'],
+  'قبعة ساحر': ['قبعة'], 'جزيرة': ['جزر'], 'دونات': ['دونتس'],
+  'عباد الشمس': ['دوار الشمس'], 'سيارة سباق': ['سيارة رياضية'],
+  'بوق': ['ترومبيت', 'مزمار'], 'يونيكورن': ['حصان وحيد القرن'],
+  'قارب شراعي': ['قارب', 'شراع'], 'يقطين': ['قرع'], 'لوحة ألوان': ['ألوان', 'لوحة'],
+  'حوت': ['حوت أزرق'], 'خيمة تخييم': ['خيمة'], 'ثعلب': ['ثعالب'],
+  'سيارة إسعاف': ['إسعاف'], 'فشار': ['بوب كورن', 'فيشار'], 'هدف': ['نشان'],
+  'ضفدع': ['ضفدعة'], 'بالون': ['بلون'], 'كيكة': ['كيك', 'تورتة'],
+  'الأسد': ['أسد'], 'البطريق': ['بطريق'], 'القهوة': ['قهوة'],
+  'القمر': ['قمر'], 'الطائرة': ['طائرة', 'طيارة'], 'الروبوت': ['روبوت'],
+  'البحر': ['بحر'], 'الشمس': ['شمس'], 'الفيل': ['فيل'], 'الجمل': ['جمل'],
+  'الكمبيوتر': ['كمبيوتر', 'حاسوب'], 'المفتاح': ['مفتاح'],
+  'المظلة': ['مظلة', 'شمسية'], 'الساعة': ['ساعة'], 'الكتاب': ['كتاب'],
+  'الدراجة': ['دراجة', 'سيكل'], 'الثلاجة': ['ثلاجة'], 'النحلة': ['نحلة'],
+  'الأخطبوط': ['أخطبوط'], 'الصاروخ': ['صاروخ'], 'البركان': ['بركان'],
+  'الفراشة': ['فراشة'], 'البومة': ['بومة'], 'الزرافة': ['زرافة'],
+  'الكنغر': ['كنغر'], 'التمساح': ['تمساح'], 'العنكبوت': ['عنكبوت'],
+  'المصباح': ['مصباح', 'لمبة'], 'المرآة': ['مرآة', 'مراية'],
+  'القلم': ['قلم'], 'الحقيبة': ['حقيبة', 'شنطة'], 'الخيمة': ['خيمة'],
+  'الشمعة': ['شمعة'], 'البوصلة': ['بوصلة'], 'المجهر': ['مجهر', 'ميكروسكوب'],
+  'التلسكوب': ['تلسكوب', 'منظار'], 'الجسر': ['جسر'], 'المنارة': ['منارة'],
+  'الطاحونة': ['طاحونة'], 'الغواصة': ['غواصة'], 'المنطاد': ['منطاد'],
+  'البيانو': ['بيانو'], 'الكمان': ['كمان'], 'الشطرنج': ['شطرنج'],
+};
 
 export const DRAW_WORDS = [
   { ar: 'بيتزا', en: 'Pizza', catAr: 'أكل', catEn: 'Food' },
