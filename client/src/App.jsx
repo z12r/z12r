@@ -1091,59 +1091,6 @@ export default function App() {
             </div>
           </div>
 
-          <div className="chat-wrap">
-            <div className="side-header" style={{ marginBottom: 8 }}>
-              <span>{t.chatPanel}</span>
-            </div>
-
-            <div className="reactions-bar">
-              {REACTIONS.map((emoji) => (
-                <button
-                  key={emoji}
-                  className="reaction-btn"
-                  aria-label={`${lang === 'ar' ? 'تفاعل' : 'React'} ${emoji}`}
-                  onClick={() => socketRef.current?.emit('room:reaction', { emoji })}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-
-            <div className="chat-messages" ref={chatMessagesRef}>
-              {(room?.chat || []).map((m) => (
-                <div
-                  key={m.id}
-                  className={`chat-msg ${m.system ? 'system' : ''} ${m.correctGuess ? 'correct' : ''}`}
-                >
-                  {m.system ? (
-                    <span>{lang === 'ar' ? m.textAr : m.textEn}</span>
-                  ) : (
-                    <>
-                      <strong style={{ color: m.senderColor || '#a5b4fc', marginInlineEnd: 6 }}>
-                        {m.senderName}:
-                      </strong>
-                      <span>{m.text}</span>
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <form className="chat-form" onSubmit={handleSendChat}>
-              <input
-                ref={chatInputRef}
-                className="input"
-                aria-label={t.chatPlaceholder}
-                value={chatText}
-                onChange={(e) => setChatText(e.target.value)}
-                placeholder={t.chatPlaceholder}
-                maxLength={140}
-              />
-              <button className="btn btn-primary btn-sm" type="submit" aria-label={t.send}>
-                <Send size={15} />
-              </button>
-            </form>
-          </div>
         </aside>
       </div>
 
@@ -1154,7 +1101,6 @@ export default function App() {
           { id: 'games', label: lang === 'ar' ? 'الألعاب' : 'Games', Icon: Gamepad2 },
           { id: 'players', label: lang === 'ar' ? 'اللاعبون' : 'Players', Icon: Users, badge: room?.players?.length || 0 },
           { id: 'leaderboard', label: t.leaderboard, Icon: Trophy },
-          { id: 'chat', label: lang === 'ar' ? 'الدردشة' : 'Chat', Icon: MessageCircle },
         ].map(({ id, label, Icon, badge }) => (
           <button
             key={id}

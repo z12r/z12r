@@ -37,6 +37,7 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
   const previewSentCountRef = useRef(0);
   const [drawNotice, setDrawNotice] = useState('');
   const [previewStroke, setPreviewStroke] = useState(null);
+  const [guessText, setGuessText] = useState('');
 
   const [color, setColor] = useState('#111827');
   const [size, setSize] = useState(6);
@@ -207,7 +208,7 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
                 <span>
                   {lang === 'ar'
                     ? `التصنيف: ${gs.wordMeta?.catAr} • (${gs.wordMeta?.lengthAr} أحرف) — اكتب تخمينك في الدردشة!`
-                    : `Category: ${gs.wordMeta?.catEn} • (${gs.wordMeta?.lengthEn} letters) — Type guess in chat!`}
+                    : `Category: ${gs.wordMeta?.catEn} • (${gs.wordMeta?.lengthEn} letters) — Type your guess below!`}
                 </span>
               )}
             </div>
@@ -224,7 +225,7 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
                 {lang === 'ar' ? 'اختر الكلمة التي سترسمها!' : 'Choose a word to draw!'}
               </h2>
               <p style={{ color: 'var(--text-muted)', marginBottom: 20, fontSize: 13 }}>
-                {lang === 'ar' ? 'باقي اللاعبين سيحاولون تخمين رسمتك في الدردشة' : 'Other players will guess your drawing in chat'}
+                {lang === 'ar' ? 'باقي اللاعبين سيحاولون تخمين رسمتك' : 'Other players will guess your drawing'}
               </p>
               <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
                 {(Array.isArray(gs.wordChoices) ? gs.wordChoices : []).map((w, idx) => (
@@ -355,11 +356,10 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
                   {lang === 'ar' ? 'أحسنت! لقد خمّنت الكلمة بنجاح.' : 'Awesome! You guessed the word.'}
                 </span>
               ) : (
-                <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-                  {lang === 'ar'
-                    ? '💡 اكتب تخمينك في خانة «الدردشة السريعة» على الجانب لكسب النقاط!'
-                    : '💡 Type your guess in the Quick Chat sidebar to earn points!'}
-                </span>
+                <form style={{ display: 'flex', gap: 8, width: '100%', maxWidth: 420 }} onSubmit={(e) => { e.preventDefault(); if (!guessText.trim()) return; socket.emit('room:chat', { text: guessText }); setGuessText(''); }}>
+                  <input className="input" value={guessText} onChange={(e) => setGuessText(e.target.value)} placeholder={lang === 'ar' ? 'اكتب تخمينك هنا...' : 'Type your guess here...'} maxLength={80} style={{ flex: 1 }} />
+                  <button className="btn btn-primary" type="submit">{lang === 'ar' ? 'خمّن' : 'Guess'}</button>
+                </form>
               )}
             </div>
           )}
