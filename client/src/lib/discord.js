@@ -16,6 +16,26 @@ export function getSocketPath() {
   return '/socket.io';
 }
 
+// Show "Playing ZZUE Party" on the user's Discord profile while they are
+// inside the Activity. Needs the rpc.activities.write scope; failures are
+// ignored so presence problems never block joining.
+const presenceStartedAt = Date.now();
+export async function updateDiscordPresence(discordSdk, details, state) {
+  if (!discordSdk?.commands?.setActivity) return;
+  try {
+    await discordSdk.commands.setActivity({
+      activity: {
+        type: 0,
+        details: details || 'يلعب ZZUE Party',
+        state: state || 'في مركز الألعاب الجماعية',
+        timestamps: { start: presenceStartedAt },
+      },
+    });
+  } catch {
+    // Presence is best-effort only.
+  }
+}
+
 export async function initDiscordSession() {
   const inDiscord = isRunningInDiscord();
   if (!inDiscord) {
@@ -65,7 +85,7 @@ export async function initDiscordSession() {
     response_type: 'code',
     state: '',
     prompt: 'none',
-    scope: ['identify'],
+    scope: ['identify', 'rpc.activities.write'],
   });
 
   const tokenRes = await fetch('/api/token', {
@@ -84,6 +104,8 @@ export async function initDiscordSession() {
   if (!auth?.user) {
     throw new Error('فشلت مصادقة حساب Discord داخل الـ Activity');
   }
+
+  updateDiscordPresence(discordSdk);
 
   const u = auth.user;
   const avatarUrl = u.avatar

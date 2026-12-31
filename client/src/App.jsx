@@ -28,7 +28,7 @@ import {
   Home,
   MessageCircle,
 } from 'lucide-react';
-import { initDiscordSession, getSocketPath } from './lib/discord.js';
+import { initDiscordSession, getSocketPath, updateDiscordPresence } from './lib/discord.js';
 import { TEXT } from './lib/i18n.js';
 import { sfx } from './lib/sound.js';
 
@@ -216,6 +216,19 @@ export default function App() {
   const isHost = room?.hostId === myId;
   const me = room?.players?.find((p) => p.id === myId);
   const selectedGame = room?.catalog?.find((g) => g.id === room.selectedGameId);
+
+  // Keep the Discord profile presence in sync with what the player is doing.
+  useEffect(() => {
+    if (!session?.discordSdk || !room) return;
+    const gameName = selectedGame ? (lang === 'ar' ? selectedGame.titleAr : selectedGame.titleEn) : '';
+    if (room.phase === 'playing' && gameName) {
+      updateDiscordPresence(session.discordSdk, `يلعب ${gameName}`, 'ZZUE Party — مركز الألعاب الجماعية');
+    } else if ((room.phase === 'setup' || room.phase === 'results') && gameName) {
+      updateDiscordPresence(session.discordSdk, 'يلعب ZZUE Party', gameName);
+    } else {
+      updateDiscordPresence(session.discordSdk, 'يلعب ZZUE Party', 'في مركز الألعاب الجماعية');
+    }
+  }, [session?.discordSdk, room?.phase, selectedGame?.id, lang]);
 
   const filteredCatalog = useMemo(() => {
     if (!room?.catalog) return [];
