@@ -2440,3 +2440,16 @@ html, body, #root {
   .workspace { direction: ltr; }
   .stage, .sidebar { direction: rtl; }
 }
+
+/* iOS webview: overscroll-behavior/touch-action on the scroller can trap
+   upward scrolling (WebKit). Plain overflow-y:scroll works best. */
+@media (max-width: 900px) {
+  .workspace {
+    direction: rtl;
+    overflow-y: scroll !important;
+    overscroll-behavior: auto !important;
+    touch-action: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .stage, .sidebar, .game-card { touch-action: auto !important; }
+}
