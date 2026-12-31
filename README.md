@@ -60,9 +60,9 @@ cloudflared tunnel --url http://localhost:3001
 - [إرشاد Zod الأمني GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)
 - [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
-## لوحة الصدارة الدائمة (Neon Postgres)
+## لوحة الصدارة الأسبوعية (Neon Postgres)
 
-بدون قاعدة بيانات تُحفظ الصدارة في ملف على قرص Render المؤقت وتتصفر مع كل نشر أو إعادة تشغيل. لجعلها دائمة:
+الصدارة تتجدد كل سبت الساعة 12:00 منتصف الليل بتوقيت الرياض (الأسبوع من السبت إلى الجمعة): كل أسبوع يبدأ من الصفر، وأبطال الأسبوع الماضي يبقون معروضين في قسم «أبطال الأسبوع الماضي» والبيانات القديمة لا تُحذف. بدون قاعدة بيانات تُحفظ الصدارة في ملف على قرص Render المؤقت وتتصفر مع كل نشر أو إعادة تشغيل. لجعلها دائمة:
 
 1. أنشئ حسابًا مجانيًا في [Neon](https://neon.tech) وأنشئ مشروع Postgres جديدًا (الخطة المجانية تكفي).
 2. انسخ رابط الاتصال (Connection string) من لوحة Neon — يبدأ بـ `postgresql://`.

@@ -4,7 +4,7 @@ import { RoomManager } from '../gameEngine.js';
 import { createApp, discordUserFromToken } from '../server.js';
 import { GAMES_CATALOG } from '../gameData.js';
 import { QUIZ_QUESTION_BANKS } from '../quizQuestions.js';
-import { Leaderboard } from '../leaderboard.js';
+import { Leaderboard, weekStartFor, shiftWeek, weekEndIso } from '../leaderboard.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -255,28 +255,34 @@ test('leaderboard awards a match once, skips bots, and persists', () => {
 
 test('leaderboard uses Postgres when a SQL client is provided', async () => {
   const matches = new Set();
-  const entries = new Map();
+  const entries = new Map(); // `${week}:${id}` -> row
   const queries = [];
   // Minimal fake of the Neon tagged-template SQL client.
   const sql = async (strings, ...values) => {
     const q = strings.join('?');
     queries.push(q);
-    if (q.includes('CREATE TABLE')) return [];
+    if (q.includes('CREATE TABLE') || q.includes('ALTER TABLE') || q.includes('DO $$')) return [];
+    if (q.includes('UPDATE leaderboard_entries')) return []; // migration backfill
     if (q.includes('WITH claimed AS')) {
-      // Atomic award statement: [matchId, ids[], names[], avatars[], points[], wins[]]
-      const [matchId, ids, names, avatars, pointsArr, winsArr] = values;
+      // Atomic award: [matchId, ids[], names[], avatars[], points[], wins[], weekStart]
+      const [matchId, ids, names, avatars, pointsArr, winsArr, weekStart] = values;
       if (matches.has(matchId)) return [{ awarded: 0 }];
       matches.add(matchId);
       ids.forEach((id, i) => {
-        const e = entries.get(id) || { user_id: id, name: names[i], avatar: avatars[i], points: 0, games: 0, wins: 0 };
+        const key = `${weekStart}:${id}`;
+        const e = entries.get(key) || { week_start: weekStart, user_id: id, name: names[i], avatar: avatars[i], points: 0, games: 0, wins: 0 };
         e.name = names[i]; if (avatars[i]) e.avatar = avatars[i];
         e.points = Math.max(0, e.points + pointsArr[i]); e.games += 1; e.wins += winsArr[i];
-        entries.set(id, e);
+        entries.set(key, e);
       });
       return [{ awarded: ids.length }];
     }
     if (q.includes('FROM leaderboard_entries')) {
-      return [...entries.values()].sort((a, b) => b.points - a.points).slice(0, values[0]);
+      const [weekStart, limit] = values;
+      return [...entries.values()]
+        .filter((e) => e.week_start === weekStart)
+        .sort((a, b) => b.points - a.points)
+        .slice(0, limit);
     }
     throw new Error(`unexpected query: ${q}`);
   };
@@ -287,16 +293,61 @@ test('leaderboard uses Postgres when a SQL client is provided', async () => {
     { id: '111111111111111111', name: 'Firas', avatar: null, isBot: false, matchScore: 200 },
     { id: '222222222222222222', name: 'Guest', avatar: null, isBot: false, matchScore: 50 },
   ];
-  assert.equal(await lb.awardMatchAsync('pg-match-1', ranking), true);
-  assert.equal(await lb.awardMatchAsync('pg-match-1', ranking), false); // dedupe via match table
-  assert.equal(await lb.awardMatchAsync('pg-match-solo', [ranking[0]]), false); // anti-farming
-  const top = await lb.topAsync(20);
-  assert.equal(top.length, 2);
-  assert.deepEqual(
-    { name: top[0].name, totalPoints: top[0].totalPoints, gamesPlayed: top[0].gamesPlayed, wins: top[0].wins },
-    { name: 'Firas', totalPoints: 200, gamesPlayed: 1, wins: 1 },
-  );
-  assert.ok(queries.some((q) => q.includes('leaderboard_entries')));
+  // Friday 2026-01-02 23:00 Riyadh = 20:00 UTC -> week starting Sat 2025-12-27.
+  const friday = new Date('2026-01-02T20:00:00Z');
+  // Saturday 2026-01-03 00:30 Riyadh = Fri 21:30 UTC -> new week 2026-01-03.
+  const saturday = new Date('2026-01-02T21:30:00Z');
+  assert.equal(await lb.awardMatchAsync('pg-match-1', ranking, friday), true);
+  assert.equal(await lb.awardMatchAsync('pg-match-1', ranking, friday), false); // dedupe
+  assert.equal(await lb.awardMatchAsync('pg-match-solo', [ranking[0]], friday), false); // anti-farming
+  const weeklyFriday = await lb.weeklyAsync(20, friday);
+  assert.equal(weeklyFriday.weekStart, '2025-12-27');
+  assert.equal(weeklyFriday.entries.length, 2);
+  assert.equal(weeklyFriday.entries[0].totalPoints, 200);
+  // New week starts empty; last week champions preserved.
+  const weeklySaturday = await lb.weeklyAsync(20, saturday);
+  assert.equal(weeklySaturday.weekStart, '2026-01-03');
+  assert.equal(weeklySaturday.entries.length, 0);
+  assert.equal(weeklySaturday.previousWeek.weekStart, '2025-12-27');
+  assert.equal(weeklySaturday.previousWeek.entries[0].name, 'Firas');
+  assert.equal(weeklySaturday.previousWeek.entries[0].totalPoints, 200);
+  assert.ok(queries.some((q) => q.includes('ADD COLUMN IF NOT EXISTS week_start')));
+  assert.ok(queries.some((q) => q.includes('PRIMARY KEY (week_start, user_id)')));
+});
+
+test('weekly leaderboard week starts Saturday 00:00 Asia/Riyadh', () => {
+  // 2026-01-03 is a Saturday. Riyadh = UTC+3.
+  assert.equal(weekStartFor(new Date('2026-01-02T20:59:59Z')), '2025-12-27'); // Fri 23:59 Riyadh
+  assert.equal(weekStartFor(new Date('2026-01-02T21:00:00Z')), '2026-01-03'); // Sat 00:00 Riyadh
+  assert.equal(weekStartFor(new Date('2026-01-03T10:00:00Z')), '2026-01-03'); // Sat afternoon
+  assert.equal(weekStartFor(new Date('2026-01-08T10:00:00Z')), '2026-01-03'); // Thursday
+  assert.equal(weekStartFor(new Date('2026-01-09T20:00:00Z')), '2026-01-03'); // Fri 23:00 Riyadh
+  assert.equal(weekStartFor(new Date('2026-01-09T21:00:00Z')), '2026-01-10'); // next Sat 00:00
+  assert.equal(shiftWeek('2026-01-03', -1), '2025-12-27');
+  assert.equal(weekEndIso('2026-01-03'), '2026-01-09T21:00:00.000Z'); // Sat 00:00 Riyadh
+});
+
+test('weekly leaderboard file mode keeps previous week champions', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'zzue-lb-week-')), 'lb.json');
+  const lb = new Leaderboard(file);
+  const ranking = [
+    { id: '111111111111111111', name: 'Firas', avatar: null, isBot: false, matchScore: 300 },
+    { id: '222222222222222222', name: 'Guest', avatar: null, isBot: false, matchScore: 120 },
+  ];
+  const friday = new Date('2026-01-02T20:00:00Z');
+  const saturday = new Date('2026-01-02T21:30:00Z');
+  assert.equal(lb.awardMatch('week-match-1', ranking, friday), true);
+  let weekly = lb.weekly(20, saturday);
+  assert.equal(weekly.weekStart, '2026-01-03');
+  assert.equal(weekly.entries.length, 0); // new week empty
+  assert.equal(weekly.previousWeek.entries[0].totalPoints, 300);
+  // Award in the new week does not touch last week.
+  assert.equal(lb.awardMatch('week-match-2', ranking, saturday), true);
+  weekly = lb.weekly(20, saturday);
+  assert.equal(weekly.entries[0].totalPoints, 300);
+  assert.equal(weekly.previousWeek.entries[0].totalPoints, 300);
+  const reloaded = new Leaderboard(file);
+  assert.equal(reloaded.weekly(20, saturday).previousWeek.entries.length, 2);
 });
 
 test('hidden treasure never leaks positions before digging and awards team points', () => {

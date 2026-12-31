@@ -183,10 +183,11 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
   app.get(['/api/leaderboard', '/.proxy/api/leaderboard'], httpRateLimit('leaderboard', 300, 60000), async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
-      return res.json({ ok: true, persistent: leaderboard.persistent, entries: await leaderboard.topAsync(20) });
+      const weekly = await leaderboard.weeklyAsync(20);
+      return res.json({ ok: true, persistent: leaderboard.persistent, ...weekly });
     } catch (error) {
       console.error('[ZZUE Activity] leaderboard read:', error.message);
-      return res.status(502).json({ ok: false, error: 'Leaderboard unavailable', entries: [] });
+      return res.status(502).json({ ok: false, error: 'Leaderboard unavailable', entries: [], previousWeek: { weekStart: null, entries: [] } });
     }
   });
 

@@ -125,7 +125,7 @@ export default function App() {
   const [nowMs, setNowMs] = useState(Date.now());
   const [dockSection, setDockSection] = useState('home');
   const [groupNameInput, setGroupNameInput] = useState('');
-  const [leaderboard, setLeaderboard] = useState([]);
+  const [leaderboard, setLeaderboard] = useState({ entries: [], previousWeek: { entries: [] }, nextReset: null });
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
 
@@ -182,7 +182,7 @@ export default function App() {
     load('/.proxy/api/leaderboard')
       .then((data) => data?.entries ? data : load('/api/leaderboard'))
       .catch(() => load('/api/leaderboard').catch(() => null))
-      .then((data) => { if (data?.entries) setLeaderboard(data.entries); })
+      .then((data) => { if (data?.entries) setLeaderboard(data); })
       .catch(() => {});
   };
   useEffect(() => { refreshLeaderboard(); }, []);
@@ -310,6 +310,38 @@ export default function App() {
   };
 
   const myId = serverUserId || session?.user?.id;
+
+  const renderLeaderboardRows = (entries, emptyText) => (
+    !entries || entries.length === 0 ? (
+      <p style={{ fontSize: 14, textAlign: 'center', padding: 12 }}>{emptyText}</p>
+    ) : (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {entries.slice(0, 10).map((e, idx) => (
+          <div
+            key={e.id}
+            className={`player-row ${e.id === myId ? 'me' : ''}`}
+            style={{
+              padding: '10px 14px',
+              background: idx === 0 ? 'rgba(245,158,11,0.16)' : undefined,
+              borderColor: idx === 0 ? 'rgba(245,158,11,0.45)' : undefined,
+            }}
+          >
+            <span style={{ width: 30, fontSize: 17, fontWeight: 900 }}>
+              {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
+            </span>
+            <PlayerAvatar player={e} background="#7c5cff" />
+            <div style={{ flex: 1, textAlign: 'start' }}>
+              <div style={{ fontWeight: 800 }}>{e.name}{e.id === myId ? ` (${t.youBadge})` : ''}</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                {e.gamesPlayed} {t.gamesPlayed} • {e.wins} {t.wins}
+              </div>
+            </div>
+            <div style={{ fontWeight: 900, color: '#fbbf24' }}>{e.totalPoints.toLocaleString()} {t.points}</div>
+          </div>
+        ))}
+      </div>
+    )
+  );
   const isHost = room?.hostId === myId;
   const me = room?.players?.find((p) => p.id === myId);
   const selectedGame = room?.catalog?.find((g) => g.id === room.selectedGameId);
@@ -635,36 +667,20 @@ export default function App() {
               {showLeaderboard && (
                 <div className="panel" style={{ padding: 18 }}>
                   <h2 style={{ fontSize: 20, marginBottom: 4 }}>{t.leaderboardTitle}</h2>
-                  <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 14 }}>{t.leaderboardSub}</p>
-                  {leaderboard.length === 0 ? (
-                    <p style={{ fontSize: 14, textAlign: 'center', padding: 12 }}>{t.leaderboardEmpty}</p>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {leaderboard.slice(0, 10).map((e, idx) => (
-                        <div
-                          key={e.id}
-                          className={`player-row ${e.id === myId ? 'me' : ''}`}
-                          style={{
-                            padding: '10px 14px',
-                            background: idx === 0 ? 'rgba(245,158,11,0.16)' : undefined,
-                            borderColor: idx === 0 ? 'rgba(245,158,11,0.45)' : undefined,
-                          }}
-                        >
-                          <span style={{ width: 30, fontSize: 17, fontWeight: 900 }}>
-                            {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
-                          </span>
-                          <PlayerAvatar player={e} background="#7c5cff" />
-                          <div style={{ flex: 1, textAlign: 'start' }}>
-                            <div style={{ fontWeight: 800 }}>{e.name}{e.id === myId ? ` (${t.youBadge})` : ''}</div>
-                            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                              {e.gamesPlayed} {t.gamesPlayed} • {e.wins} {t.wins}
-                            </div>
-                          </div>
-                          <div style={{ fontWeight: 900, color: '#fbbf24' }}>{e.totalPoints.toLocaleString()} {t.points}</div>
-                        </div>
-                      ))}
-                    </div>
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 6 }}>{t.leaderboardWeekly}</p>
+                  {leaderboard.nextReset && (
+                    <p style={{ fontSize: 13, fontWeight: 800, marginBottom: 6 }}>
+                      🔄 {t.leaderboardResets}{' '}
+                      {new Date(leaderboard.nextReset).toLocaleString(lang === 'ar' ? 'ar-SA' : 'en-US', {
+                        weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit',
+                        timeZone: 'Asia/Riyadh',
+                      })}
+                    </p>
                   )}
+                  <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 14 }}>{t.leaderboardSub}</p>
+                  {renderLeaderboardRows(leaderboard.entries, t.leaderboardEmpty)}
+                  <h3 style={{ fontSize: 16, margin: '18px 0 10px' }}>{t.previousChampions}</h3>
+                  {renderLeaderboardRows(leaderboard.previousWeek?.entries || [], t.previousEmpty)}
                 </div>
               )}
 
