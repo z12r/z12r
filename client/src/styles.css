@@ -2435,3 +2435,8 @@ html, body, #root {
   }
   .stage, .sidebar, .game-card { touch-action: pan-y; }
 }
+@media (max-width: 900px) {
+  /* iOS RTL scroll containers can refuse upward scrolling; scroll LTR, render RTL inside. */
+  .workspace { direction: ltr; }
+  .stage, .sidebar { direction: rtl; }
+}
