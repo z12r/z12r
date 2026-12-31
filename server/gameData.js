@@ -146,9 +146,9 @@ export const ROUND_LIMITS = {
   'impostor-word': { min: 1, max: 6, options: [1, 3, 5, 6] },
   'reaction-arena': { min: 3, max: 8, options: [3, 5, 6, 8] },
   'code-breaker': { min: 1, max: 6, options: [1, 3, 5, 6] },
-  'pixel-reveal': { min: 1, max: 8, options: [3, 5, 6, 8] },
-  'guess-price': { min: 1, max: 8, options: [3, 5, 6, 8] },
-  'who-am-i': { min: 1, max: 8, options: [3, 5, 6, 8] },
+  'pixel-reveal': { min: 1, max: 8, options: [1, 3, 5, 8] },
+  'guess-price': { min: 1, max: 8, options: [1, 3, 5, 8] },
+  'who-am-i': { min: 1, max: 8, options: [1, 3, 5, 8] },
   'hidden-treasure': { min: 1, max: 6, options: [1, 3, 5, 6] },
 };
 for (const game of GAMES_CATALOG) {

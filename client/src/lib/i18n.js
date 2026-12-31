@@ -111,7 +111,7 @@ export const TEXT = {
     kickPlayer: 'Kick',
     kickedNotice: 'You were removed from the room',
     kickedSub: 'You can join again by reopening the activity.',
-    joinModalTitle: 'Welcome to ZZUE Party',
+    joinModalTitle: 'Welcome to the Party Games Hub',
     joinModalSub: 'Enter your nickname to join the multiplayer lobby',
     yourName: 'Your Nickname',
     roomInput: 'Room Code (share with friends)',

@@ -71,6 +71,10 @@ const ARABIC_DICTIONARY = (() => {
   PRICE_PRODUCTS.forEach((w) => addText(w.ar));
   WHO_AM_I.forEach((w) => { addText(w.ar); w.cluesAr.forEach(addText); });
   WORD_CHAIN_STARTERS.forEach(addText);
+  // Common everyday Arabic words the content banks may miss, so real words
+  // are not rejected by the word-chain dictionary.
+  const COMMON = 'بيت باب نافذة شارع مدينة قرية جبل نهر بحر شمس قمر نجم سماء أرض ماء نار هواء شجرة زهرة وردة تفاح موز عنب برتقال خبز أرز لحم سمك دجاج بيض حليب جبن سكر ملح قهوة شاي عصير كتاب قلم ورقة دفتر مدرسة جامعة معلم طالب طبيب مهندس سيارة قطار طائرة سفينة دراجة هاتف حاسوب تلفاز ساعة مفتاح حقيبة حذاء قميص فستان قبعة نظارة كرسي طاولة سرير مرآة مصباح صابون منشفة فرشاة معجون كلب قطة حصان جمل أسد نمر فيل زرافة قرد أرنب ثعلب ذئب دب بطريق بومة صقر حمامة فراشة نحلة نملة عنكبوت سلحفاة ضفدع ثعبان تمساح قرش حوت أخطبوط سرطان رجل امرأة طفل صديق أخ أخت أب أم جد جدة ابن ابنة عائلة حب سلام فرح حزن خوف أمل حلم وقت يوم ليل صباح مساء سنة شهر أسبوع ساعة دقيقة ثانية صيف شتاء ربيع خريف مطر ثلج رياح سحاب برق رعد قوس لون أحمر أزرق أخضر أصفر أسود أبيض وردي بنفسجي برتقالي بني رمادي ذهبي فضي كبير صغير طويل قصير سريع بطيء قوي ضعيف جميل قبيح سعيد حزين ذكي غبي نشيط كسول غني فقير جديد قديم نظيف وسخ حار بارد لذيذ حلو مر حامض مالح كرة لعبة أغنية موسيقى رقص رسم صورة فيلم قصة رواية شعر مسرح سينما حديقة ملعب سوق متجر مطعم فندق مستشفى صيدلية مكتبة متحف جسر طريق نفق برج قلعة قصر مسجد كنيسة معبد هرم صحراء غابة جزيرة شاطئ ميناء مطار محطة مكتب شركة بنك مصنع مزرعة حقل بستان وادي كهف شلال بحيرة بركة بئر سد خيمة نار حطب حجر رمل تراب طين حديد ذهب فضة نحاس زجاج خشب بلاستيك قماش جلد صوف قطن حرير ورق حبر طباشير مسطرة مقص سكين ملعقة شوكة صحن كوب إبريق قدر مقلاة فرن ثلاجة غسالة مروحة مكيف مدفأة تلفون راديو كاميرا سماعة شاحن بطارية مصعد درج سقف جدار أرضية غرفة مطبخ حمام صالة شرفة حديقة سياج بوابة جرس قفل سلسلة حبل خيط إبرة زر جيب محفظة نقود بطاقة جواز تذكرة خريطة بوصلة منظار عدسة مرآة مشط عطر كريم شامبو';
+  COMMON.split(' ').forEach(addText);
   return words;
 })();
 
@@ -91,6 +95,10 @@ export function guessMatches(text, ar, en) {
 }
 
 export const DISCONNECT_GRACE_MS = 45000;
+export const HOST_TRANSFER_MS = 10000;
+// Anti-farm: the same participant set can only add leaderboard points once
+// per cooldown window, so looping short matches cannot farm the board.
+export const LEADERBOARD_AWARD_COOLDOWN_MS = 90000;
 
 export class RoomManager {
   constructor(io, leaderboard = null) {
@@ -108,6 +116,14 @@ export class RoomManager {
   // Add a finished match to the persistent leaderboard exactly once.
   awardLeaderboard(room, ranking) {
     if (!this.leaderboard || room.matchAwarded) return;
+    // Only matches that reach the natural results phase count; a host
+    // aborting back to the lobby mid-match never awards points.
+    if (room.phase !== 'results' && room.gameState?.type !== 'tic-tac-toe') return;
+    const key = ranking.filter((r) => !r.isBot).map((r) => r.id).sort().join(',');
+    const now = Date.now();
+    if (room.lastLeaderboardAward && room.lastLeaderboardAward.key === key
+      && now - room.lastLeaderboardAward.at < LEADERBOARD_AWARD_COOLDOWN_MS) return;
+    room.lastLeaderboardAward = { key, at: now };
     room.matchAwarded = true;
     // Fire-and-forget: Postgres award must never block or break game flow.
     Promise.resolve()
@@ -116,6 +132,7 @@ export class RoomManager {
   }
 
   getOrCreateRoom(roomId) {
+    this.pruneIdleRooms();
     const candidate = typeof roomId === 'string' ? roomId.trim() : '';
     const cleanId = (candidate || 'ZZUE-MAIN').slice(0, 64);
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(cleanId)) return null;
@@ -142,6 +159,9 @@ export class RoomManager {
         matchParticipants: null,
         matchParticipantInfo: {},
         rateLimits: new Map(),
+        lastActivityAt: Date.now(),
+        lastLeaderboardAward: null,
+        matchStartedAt: null,
       });
     }
     return this.rooms.get(cleanId);
@@ -175,6 +195,11 @@ export class RoomManager {
     if (hits.length >= limit) { room.rateLimits.set(key, hits); return false; }
     hits.push(now);
     room.rateLimits.set(key, hits);
+    if (room.rateLimits.size > 400) {
+      for (const [k, v] of room.rateLimits) {
+        if (!v.some((t) => now - t < 60000)) room.rateLimits.delete(k);
+      }
+    }
     return true;
   }
 
@@ -193,6 +218,19 @@ export class RoomManager {
     return [...room.players.values()].filter(
       (p) => this.canPlay(room, p.id) && (p.isBot || p.connected !== false),
     );
+  }
+
+  // Match participants (present at start), optionally only connected ones.
+  getParticipants(room, { connectedOnly = false } = {}) {
+    return [...room.players.values()].filter(
+      (p) => this.canPlay(room, p.id) && (!connectedOnly || p.isBot || p.connected !== false),
+    );
+  }
+
+  // Players that count toward a game's minimum: bots + connected humans.
+  // A human inside the disconnect grace period does not count.
+  countEligiblePlayers(room) {
+    return [...room.players.values()].filter((p) => p.isBot || p.connected !== false).length;
   }
 
   addSystemMessage(room, textAr, textEn, extra = {}) {
@@ -221,6 +259,11 @@ export class RoomManager {
       clearTimeout(existing.disconnectTimer);
       existing.disconnectTimer = null;
     }
+    if (existing?.hostTransferTimer) {
+      clearTimeout(existing.hostTransferTimer);
+      existing.hostTransferTimer = null;
+    }
+    room.lastActivityAt = Date.now();
     const player = {
       id: userId,
       socketId: socket.id,
@@ -246,8 +289,8 @@ export class RoomManager {
     if (!existing) {
       this.addSystemMessage(
         room,
-        `انضم ${player.name} إلى جلسة ZZUE!`,
-        `${player.name} joined the ZZUE lobby!`
+        `انضم ${player.name} إلى الجلسة!`,
+        `${player.name} joined the lobby!`
       );
     }
 
@@ -277,6 +320,21 @@ export class RoomManager {
     );
     this.onPlayerUnavailable(room, userId);
     if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+    if (room.hostId === userId) {
+      if (player.hostTransferTimer) clearTimeout(player.hostTransferTimer);
+      player.hostTransferTimer = setTimeout(() => {
+        player.hostTransferTimer = null;
+        if (this.rooms.get(roomId) !== room || room.hostId !== userId) return;
+        if (room.players.get(userId)?.connected !== false) return;
+        const next = this.getConnectedHumans(room)[0];
+        if (next) {
+          room.hostId = next.id;
+          this.addSystemMessage(room, `انتقلت المضيفة إلى ${next.name} لانقطاع المضيف.`, `Host moved to ${next.name} (host disconnected).`);
+          this.broadcastRoom(room);
+        }
+      }, HOST_TRANSFER_MS);
+      if (player.hostTransferTimer.unref) player.hostTransferTimer.unref();
+    }
     player.disconnectTimer = setTimeout(() => {
       player.disconnectTimer = null;
       if (this.rooms.get(roomId) === room && room.players.get(userId)?.connected === false) {
@@ -318,10 +376,13 @@ export class RoomManager {
       this.armTicTacToeTimer(room, 8000);
     }
     if (gs.type === 'draw-guess' && gs.artistId === userId && gs.subPhase === 'choosing') {
-      this.chooseDrawWord(room, userId, 0);
+      this.replaceDrawArtist(room);
     }
-    if (removed && gs.type === 'draw-guess' && gs.artistId === userId && gs.subPhase === 'drawing') {
+    if (gs.type === 'draw-guess' && gs.artistId === userId && gs.subPhase === 'drawing') {
       this.finishDrawRound(room);
+    }
+    if (gs.type === 'impostor-word' && gs.impostorId === userId && gs.subPhase === 'impostor_guess') {
+      this.finishImpostorRound(room, 'citizens');
     }
   }
 
@@ -329,6 +390,7 @@ export class RoomManager {
     const player = room.players.get(userId);
     if (!player) return;
     if (player.disconnectTimer) clearTimeout(player.disconnectTimer);
+    if (player.hostTransferTimer) clearTimeout(player.hostTransferTimer);
     room.players.delete(userId);
     this.addSystemMessage(
       room,
@@ -374,9 +436,10 @@ export class RoomManager {
 
   addDemoBot(room, requesterId) {
     if (room.hostId !== requesterId) return;
+    if (room.phase !== 'lobby' && room.phase !== 'setup') return;
     const bots = [...room.players.values()].filter((p) => p.isBot);
     if (bots.length >= 3 || room.players.size >= 8) return;
-    const botNames = ['بوت ZZUE الذكي', 'بوت الصقر', 'بوت النجم'];
+    const botNames = ['بوت ذكي', 'بوت الصقر', 'بوت النجم'];
     const botId = `bot-${Date.now()}-${bots.length + 1}`;
     room.players.set(botId, {
       id: botId,
@@ -394,6 +457,7 @@ export class RoomManager {
 
   removeBots(room, requesterId) {
     if (room.hostId !== requesterId) return;
+    if (room.phase !== 'lobby' && room.phase !== 'setup') return;
     for (const [id, p] of room.players.entries()) {
       if (p.isBot) room.players.delete(id);
     }
@@ -430,6 +494,10 @@ export class RoomManager {
 
   selectGame(room, requesterId, gameId) {
     if (room.hostId !== requesterId) return;
+    // Phase guard: never change the game mid-match. Host returns to the
+    // lobby first; old timers are cleared on that transition.
+    if (room.phase !== 'lobby' && room.phase !== 'setup') return;
+    this.clearTimers(room);
     const found = GAMES_CATALOG.find((g) => g.id === gameId);
     if (!found) return;
     room.selectedGameId = gameId;
@@ -446,6 +514,7 @@ export class RoomManager {
 
   updateSettings(room, requesterId, partial) {
     if (room.hostId !== requesterId) return;
+    if (room.phase !== 'lobby' && room.phase !== 'setup') return;
     if (!partial || typeof partial !== 'object' || Array.isArray(partial)) return;
     const next = { ...room.settings };
     if (Number.isInteger(partial.rounds)) {
@@ -460,6 +529,7 @@ export class RoomManager {
   }
 
   toggleReady(room, userId) {
+    if (room.phase === 'playing') return;
     const p = room.players.get(userId);
     if (!p) return;
     p.ready = !p.ready;
@@ -469,6 +539,7 @@ export class RoomManager {
   backToLobby(room, requesterId) {
     if (room.hostId !== requesterId) return;
     this.clearTimers(room);
+    room.matchStartedAt = null; // aborted match: no leaderboard award
     room.phase = 'lobby';
     room.gameState = null;
     room.lastResults = null;
@@ -558,18 +629,24 @@ export class RoomManager {
 
   startGame(room, requesterId) {
     if (room.hostId !== requesterId) return { error: 'Only host can start' };
+    // Phase guard: a match can only start from setup (or Play Again from
+    // results), never restart or swap games mid-match (that also minted
+    // fresh leaderboard matches).
+    if (room.phase !== 'setup' && room.phase !== 'results') {
+      return { errorAr: 'لا يمكن بدء لعبة أثناء مباراة جارية. ارجع للّوبي أولاً.', errorEn: 'Cannot start during a match. Return to the lobby first.' };
+    }
     const cat = GAMES_CATALOG.find((g) => g.id === room.selectedGameId);
     if (!cat) return { error: 'Game not found' };
 
     // Auto-add AI bots until the minimum player count is reached
     // (e.g. impostor with 2 humans gets a bot; draw-guess solo gets a guesser).
-    while (cat.supportsBot && room.players.size < cat.minPlayers) {
+    while (cat.supportsBot && this.countEligiblePlayers(room) < cat.minPlayers) {
       const before = room.players.size;
       this.addDemoBot(room, requesterId);
       if (room.players.size === before) break;
     }
 
-    if (room.players.size < cat.minPlayers) {
+    if (this.countEligiblePlayers(room) < cat.minPlayers) {
       return {
         errorAr: `هذه اللعبة تحتاج ${cat.minPlayers} لاعبين على الأقل للبدء.`,
         errorEn: `This game requires at least ${cat.minPlayers} players.`,
@@ -579,6 +656,8 @@ export class RoomManager {
     this.clearTimers(room);
     room.phase = 'playing';
     room.lastResults = null;
+    room.matchStartedAt = Date.now();
+    room.lastActivityAt = Date.now();
     this.newMatchId(room);
     // Snapshot who is actually playing this match. Spectators and late
     // joiners neither score nor count toward the persistent leaderboard.
@@ -588,7 +667,14 @@ export class RoomManager {
         .map((pl) => pl.id),
     );
     if (cat.id === 'tic-tac-toe') {
-      room.matchParticipants = new Set([...room.players.values()].slice(0, 2).map((pl) => pl.id));
+      // Seats go to the first two connected players, never a disconnected
+      // player sitting in the grace period.
+      room.matchParticipants = new Set(
+        [...room.players.values()]
+          .filter((pl) => pl.isBot || pl.connected !== false)
+          .slice(0, 2)
+          .map((pl) => pl.id),
+      );
     }
     room.matchParticipantInfo = {};
     for (const id of room.matchParticipants) {
@@ -626,7 +712,7 @@ export class RoomManager {
 
   // ==================== 1. DRAW & GUESS ====================
   initDrawGuess(room) {
-    const humans = this.getHumanPlayers(room).filter((pl) => this.canPlay(room, pl.id));
+    const humans = this.getHumanPlayers(room).filter((pl) => this.canPlay(room, pl.id) && pl.connected !== false);
     const totalRounds = this.roundsSetting(room, Math.max(2, humans.length), ROUND_LIMITS['draw-guess'].min, ROUND_LIMITS['draw-guess'].max);
     room.gameState = {
       type: 'draw-guess',
@@ -655,7 +741,7 @@ export class RoomManager {
       this.finishGame(room, gs.matchScores);
       return;
     }
-    const order = gs.artistOrder.filter((id) => room.players.has(id));
+    const order = gs.artistOrder.filter((id) => room.players.get(id)?.connected !== false && room.players.has(id));
     if (order.length === 0) {
       this.backToLobby(room, room.hostId);
       return;
@@ -673,6 +759,25 @@ export class RoomManager {
       if (room.gameState?.subPhase === 'choosing') {
         this.chooseDrawWord(room, gs.artistId, 0);
       }
+    }, 12000);
+    this.broadcastRoom(room);
+  }
+
+  // Artist disconnected while choosing: hand the round to another connected
+  // human participant instead of auto-picking a word for a ghost drawer.
+  replaceDrawArtist(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'draw-guess' || gs.subPhase !== 'choosing') return;
+    const replacement = gs.artistOrder.find(
+      (id) => id !== gs.artistId && room.players.get(id)?.connected !== false && room.players.has(id),
+    );
+    this.clearTimers(room);
+    if (!replacement) { this.finishDrawRound(room); return; }
+    gs.artistId = replacement;
+    gs.wordChoices = shuffle(DRAW_WORDS).slice(0, 3);
+    gs.endsAt = Date.now() + 12000;
+    this.schedule(room, () => {
+      if (room.gameState?.subPhase === 'choosing') this.chooseDrawWord(room, gs.artistId, 0);
     }, 12000);
     this.broadcastRoom(room);
   }
@@ -764,7 +869,7 @@ export class RoomManager {
 
     // Schedule bot answers
     for (const p of room.players.values()) {
-      if (p.isBot) {
+      if (p.isBot && this.canPlay(room, p.id)) {
         const delay = 2200 + Math.floor(Math.random() * 4200);
         this.schedule(room, () => {
           if (room.gameState?.subPhase !== 'question') return;
@@ -806,7 +911,7 @@ export class RoomManager {
     gs.endsAt = Date.now() + 4500;
 
     const correctIdx = gs.currentQuestion.answer;
-    for (const p of room.players.values()) {
+    for (const p of this.getParticipants(room)) {
       const ans = gs.answers[p.id];
       if (ans && ans.option === correctIdx) {
         gs.streaks[p.id] = (gs.streaks[p.id] || 0) + 1;
@@ -856,7 +961,10 @@ export class RoomManager {
       this.finishGame(room, gs.matchScores);
       return;
     }
-    const players = this.getActivePlayers(room);
+    // Only connected match participants play: spectators/late joiners never
+    // see the secret, never score, and are never picked as impostor.
+    const players = this.getParticipants(room, { connectedOnly: true });
+    if (players.length < 2) { this.finishGame(room, gs.matchScores); return; }
     gs.wordObj = shuffle(IMPOSTOR_WORDS)[0];
     gs.impostorId = players[Math.floor(Math.random() * players.length)].id;
     gs.subPhase = 'clues';
@@ -912,7 +1020,7 @@ export class RoomManager {
     gs.votes = {};
     gs.endsAt = Date.now() + 35000;
 
-    const players = this.getActivePlayers(room);
+    const players = this.getParticipants(room, { connectedOnly: true });
     for (const p of players) {
       if (p.isBot) {
         this.schedule(room, () => {
@@ -992,7 +1100,7 @@ export class RoomManager {
     gs.endsAt = Date.now() + 5500;
 
     if (outcome === 'citizens') {
-      for (const p of room.players.values()) {
+      for (const p of this.getParticipants(room)) {
         if (p.id !== gs.impostorId) {
           p.score += 100;
           gs.matchScores[p.id] = (gs.matchScores[p.id] || 0) + 100;
@@ -1012,7 +1120,7 @@ export class RoomManager {
 
   // ==================== 5. TIC-TAC-TOE PRO ====================
   initTicTacToe(room) {
-    const players = this.getActivePlayers(room);
+    const players = this.getParticipants(room, { connectedOnly: true });
     const size = Number(room.settings.gridSize) === 4 ? 4 : 3;
     const seats = [players[0].id, players[1].id];
     room.gameState = {
@@ -1188,7 +1296,7 @@ export class RoomManager {
 
       // Bots react between 220ms and 390ms
       for (const p of room.players.values()) {
-        if (p.isBot) {
+        if (p.isBot && this.canPlay(room, p.id)) {
           const botMs = 220 + Math.floor(Math.random() * 170);
           this.schedule(room, () => this.tapReaction(room, p.id, gs.targetColor), botMs);
         }
@@ -1256,6 +1364,7 @@ export class RoomManager {
   pickVariant(room, key, make, keyOf) {
     room.usedContent = room.usedContent || {};
     const used = room.usedContent[key] || (room.usedContent[key] = new Set());
+    if (used.size > 2000) used.clear(); // memory cap; variants are procedural
     for (let attempt = 0; attempt < 300; attempt += 1) {
       const item = make();
       const k = keyOf(item);
@@ -1313,12 +1422,17 @@ export class RoomManager {
     gs.subPhase = 'playing';
     gs.endsAt = Date.now() + 180000;
     this.schedule(room, () => this.finishCodeRound(room, false), 180000);
+    // Bots share at most 2 guesses per code so they cannot burn the team's
+    // 8 attempts, and they wait so humans lead.
+    gs.botGuessesLeft = 2;
     for (const bot of [...room.players.values()].filter((pl) => pl.isBot && this.canPlay(room, pl.id))) {
-      [14000, 34000, 60000].forEach((delay) => {
+      [45000, 90000].forEach((delay) => {
         this.schedule(room, () => {
           if (room.gameState?.type !== 'code-breaker' || room.gameState.subPhase !== 'playing') return;
+          if ((gs.botGuessesLeft || 0) <= 0) return;
+          gs.botGuessesLeft -= 1;
           this.submitCodeGuess(room, bot.id, shuffle(CODE_COLORS.map((c) => c.id)).slice(0, 4));
-        }, delay + Math.random() * 6000);
+        }, delay + Math.random() * 8000);
       });
     }
     this.broadcastRoom(room);
@@ -1327,11 +1441,12 @@ export class RoomManager {
   submitCodeGuess(room, userId, colors) {
     const gs = room.gameState;
     if (!gs || gs.type !== 'code-breaker' || gs.subPhase !== 'playing' || !this.canPlay(room, userId)) return;
-    // One player cannot burn all team attempts instantly.
-    if (!this.allowAction(room, userId, 'code-guess', 1, 3000)) return;
     if (!Array.isArray(colors) || colors.length !== 4) return;
     if (!colors.every((c) => CODE_COLORS.some((x) => x.id === c))) return;
     if (new Set(colors).size !== 4) return;
+    // One player cannot burn all team attempts instantly. Malformed guesses
+    // above do not consume the cooldown.
+    if (!this.allowAction(room, userId, 'code-guess', 1, 3000)) return;
     let exact = 0;
     let partial = 0;
     colors.forEach((c, i) => {
@@ -1365,7 +1480,7 @@ export class RoomManager {
     room.gameState = {
       type: 'pixel-reveal', round: 0, totalRounds: this.roundsSetting(room, 5),
       subPhase: 'playing', scene: null, modifier: null, startedAt: null,
-      wrongGuesses: [], guessedBy: null, matchScores: {}, endsAt: null,
+      wrongGuesses: [], wrongCounts: {}, guessedBy: null, matchScores: {}, endsAt: null,
     };
     this.nextPixelRound(room);
   }
@@ -1385,6 +1500,7 @@ export class RoomManager {
     gs.modifier = pick.modifier;
     gs.flip = pick.flip;
     gs.wrongGuesses = [];
+    gs.wrongCounts = {};
     gs.guessedBy = null;
     gs.subPhase = 'playing';
     gs.startedAt = Date.now();
@@ -1393,10 +1509,10 @@ export class RoomManager {
     for (const bot of [...room.players.values()].filter((pl) => pl.isBot && this.canPlay(room, pl.id))) {
       this.schedule(room, () => {
         if (room.gameState?.type !== 'pixel-reveal' || room.gameState.subPhase !== 'playing') return;
-        const guess = Math.random() < 0.35 ? gs.scene.ar
+        const guess = Math.random() < 0.18 ? gs.scene.ar
           : PIXEL_SCENES[Math.floor(Math.random() * PIXEL_SCENES.length)].ar;
         this.submitPixelGuess(room, bot.id, guess);
-      }, 17000 + Math.random() * 8000);
+      }, 22000 + Math.random() * 6000);
     }
     this.broadcastRoom(room);
   }
@@ -1404,14 +1520,15 @@ export class RoomManager {
   submitPixelGuess(room, userId, raw) {
     const gs = room.gameState;
     if (!gs || gs.type !== 'pixel-reveal' || gs.subPhase !== 'playing' || !this.canPlay(room, userId)) return;
+    const text = typeof raw === 'string' ? raw.trim().slice(0, 40) : '';
+    if (!text) return; // empty/malformed guesses never consume cooldown
+    if ((gs.wrongCounts?.[userId] || 0) >= 8) return;
     if (!this.allowAction(room, userId, 'pixel-guess', 1, 2000)) return;
-    if (gs.wrongGuesses.filter((g) => g.by === userId).length >= 8) return;
-    const text = String(raw || '').trim().slice(0, 40);
-    if (!text) return;
     if (guessMatches(text, gs.scene.ar, gs.scene.en)) {
       this.finishPixelRound(room, userId);
       return;
     }
+    gs.wrongCounts[userId] = (gs.wrongCounts[userId] || 0) + 1;
     gs.wrongGuesses.push({ by: userId, text });
     if (gs.wrongGuesses.length > 12) gs.wrongGuesses = gs.wrongGuesses.slice(-12);
     this.broadcastRoom(room);
@@ -1468,6 +1585,15 @@ export class RoomManager {
       );
       if (candidates.length) {
         this.submitChainWord(room, bot.id, candidates[Math.floor(Math.random() * candidates.length)]);
+      } else {
+        // Bot has no word for this letter: skip its turn, game continues.
+        const order2 = this.getTurnPlayers(room).map((pl) => pl.id);
+        if (order2.length > 1) {
+          gs.turnIndex = (gs.turnIndex + 1) % order2.length;
+          this.armWordChainTimer(room);
+          this.maybeBotChain(room);
+          this.broadcastRoom(room);
+        }
       }
     }, 1800 + Math.random() * 2000);
   }
@@ -1690,7 +1816,7 @@ export class RoomManager {
     room.gameState = {
       type: 'who-am-i', round: 0, totalRounds: this.roundsSetting(room, 5),
       subPhase: 'playing', entry: null, clueOrder: [], cluesShown: 1,
-      wrongGuesses: [], guessedBy: null, startedAt: null,
+      wrongGuesses: [], wrongCounts: {}, guessedBy: null, startedAt: null,
       matchScores: {}, endsAt: null,
     };
     this.nextWhoRound(room);
@@ -1710,6 +1836,7 @@ export class RoomManager {
     gs.clueOrder = pick.clueOrder;
     gs.cluesShown = 1;
     gs.wrongGuesses = [];
+    gs.wrongCounts = {};
     gs.guessedBy = null;
     gs.subPhase = 'playing';
     gs.startedAt = Date.now();
@@ -1725,10 +1852,10 @@ export class RoomManager {
     for (const bot of [...room.players.values()].filter((pl) => pl.isBot && this.canPlay(room, pl.id))) {
       this.schedule(room, () => {
         if (room.gameState?.type !== 'who-am-i' || room.gameState.subPhase !== 'playing') return;
-        const guess = Math.random() < 0.35 ? gs.entry.ar
+        const guess = Math.random() < 0.18 ? gs.entry.ar
           : WHO_AM_I[Math.floor(Math.random() * WHO_AM_I.length)].ar;
         this.submitWhoGuess(room, bot.id, guess);
-      }, 19000 + Math.random() * 9000);
+      }, 26000 + Math.random() * 7000);
     }
     this.broadcastRoom(room);
   }
@@ -1736,14 +1863,15 @@ export class RoomManager {
   submitWhoGuess(room, userId, raw) {
     const gs = room.gameState;
     if (!gs || gs.type !== 'who-am-i' || gs.subPhase !== 'playing' || !this.canPlay(room, userId)) return;
+    const text = typeof raw === 'string' ? raw.trim().slice(0, 40) : '';
+    if (!text) return; // empty/malformed guesses never consume cooldown
+    if ((gs.wrongCounts?.[userId] || 0) >= 8) return;
     if (!this.allowAction(room, userId, 'who-guess', 1, 2000)) return;
-    if (gs.wrongGuesses.filter((g) => g.by === userId).length >= 8) return;
-    const text = String(raw || '').trim().slice(0, 40);
-    if (!text) return;
     if (guessMatches(text, gs.entry.ar, gs.entry.en)) {
       this.finishWhoRound(room, userId);
       return;
     }
+    gs.wrongCounts[userId] = (gs.wrongCounts[userId] || 0) + 1;
     gs.wrongGuesses.push({ by: userId, text });
     if (gs.wrongGuesses.length > 12) gs.wrongGuesses = gs.wrongGuesses.slice(-12);
     this.broadcastRoom(room);
@@ -1823,6 +1951,17 @@ export class RoomManager {
     const turnAtArm = gs.turnOrder[gs.turnIndex];
     this.schedule(room, () => {
       if (room.gameState !== gs || gs.subPhase !== 'playing') return;
+      // AFK timeout consumes a dig, so an all-AFK round still terminates.
+      gs.digsLeft = Math.max(0, gs.digsLeft - 1);
+      gs.lastDig = { index: null, result: 'timeout', by: turnAtArm };
+      if (gs.digsLeft <= 0) {
+        this.clearTimers(room);
+        gs.subPhase = 'round_end';
+        gs.endsAt = Date.now() + 4500;
+        this.schedule(room, () => this.nextTreasureRound(room), 4500);
+        this.broadcastRoom(room);
+        return;
+      }
       const order = this.getTurnPlayers(room).map((pl) => pl.id);
       const idx = order.indexOf(turnAtArm);
       gs.turnOrder = order;
@@ -1974,7 +2113,8 @@ export class RoomManager {
     }
 
     if (gs.type === 'impostor-word') {
-      const isImpostor = userId === gs.impostorId;
+      const participant = this.canPlay(room, userId);
+      const isImpostor = participant && userId === gs.impostorId;
       const revealAll = gs.subPhase === 'round_end';
       return {
         type: gs.type,
@@ -1982,12 +2122,15 @@ export class RoomManager {
         totalRounds: gs.totalRounds,
         subPhase: gs.subPhase,
         isImpostor,
-        category: gs.wordObj ? { ar: gs.wordObj.catAr, en: gs.wordObj.catEn } : null,
-        secretWord: !isImpostor || revealAll
+        spectating: !participant,
+        category: participant || revealAll
+          ? (gs.wordObj ? { ar: gs.wordObj.catAr, en: gs.wordObj.catEn } : null)
+          : null,
+        secretWord: (participant && !isImpostor) || revealAll
           ? { ar: gs.wordObj?.wordAr, en: gs.wordObj?.wordEn }
           : null,
-        impostorId: revealAll || gs.subPhase === 'impostor_guess' ? gs.impostorId : null,
-        clues: gs.clues,
+        impostorId: revealAll || (participant && gs.subPhase === 'impostor_guess') ? gs.impostorId : null,
+        clues: participant || revealAll ? gs.clues : {},
         votedIds: Object.keys(gs.votes),
         votes: revealAll ? gs.votes : {},
         myVote: gs.votes[userId] || null,
@@ -2080,7 +2223,23 @@ export class RoomManager {
     return { type: gs.type, subPhase: gs.subPhase || null, endsAt: gs.endsAt || null };
   }
 
+  // Drop rooms idle for 2h with nobody connected (memory hygiene).
+  pruneIdleRooms(now = Date.now()) {
+    for (const [id, room] of this.rooms) {
+      const anyConnected = [...room.players.values()].some((p) => !p.isBot && p.connected !== false);
+      if (!anyConnected && now - (room.lastActivityAt || 0) > 2 * 60 * 60 * 1000) {
+        this.clearTimers(room);
+        for (const p of room.players.values()) {
+          if (p.disconnectTimer) clearTimeout(p.disconnectTimer);
+          if (p.hostTransferTimer) clearTimeout(p.hostTransferTimer);
+        }
+        this.rooms.delete(id);
+      }
+    }
+  }
+
   broadcastRoom(room) {
+    room.lastActivityAt = Date.now();
     const playersList = [...room.players.values()].map((p) => ({
       id: p.id,
       name: p.name,

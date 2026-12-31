@@ -94,9 +94,11 @@ test('draw and impostor secrets are not exposed to other users', () => {
   };
   assert.equal(rooms.sanitizeGameStateForUser(room, 'guest').word, null);
   assert.equal(rooms.sanitizeGameStateForUser(room, 'artist').word.en, 'Secret');
+  room.matchParticipants = new Set(['citizen', 'spy']);
   room.gameState = { type: 'impostor-word', round: 1, totalRounds: 1, subPhase: 'clues', impostorId: 'spy', wordObj: { wordAr: 'سر', wordEn: 'Secret', catAr: 'x', catEn: 'x' }, clues: {}, votes: {}, accusedId: null, impostorGuess: null, roundOutcome: null, matchScores: {}, endsAt: null };
   assert.equal(rooms.sanitizeGameStateForUser(room, 'citizen').secretWord.en, 'Secret');
   assert.equal(rooms.sanitizeGameStateForUser(room, 'spy').secretWord, null);
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'spectator').secretWord, null);
 });
 
 test('Discord token validation derives identity from /users/@me', async () => {
@@ -260,18 +262,18 @@ test('leaderboard uses Postgres when a SQL client is provided', async () => {
     const q = strings.join('?');
     queries.push(q);
     if (q.includes('CREATE TABLE')) return [];
-    if (q.includes('INSERT INTO leaderboard_matches')) {
-      if (matches.has(values[0])) return [];
-      matches.add(values[0]);
-      return [{ match_id: values[0] }];
-    }
-    if (q.includes('INSERT INTO leaderboard_entries')) {
-      const [id, name, avatar, points, win] = values;
-      const e = entries.get(id) || { user_id: id, name, avatar, points: 0, games: 0, wins: 0 };
-      e.name = name; if (avatar) e.avatar = avatar;
-      e.points += points; e.games += 1; e.wins += win;
-      entries.set(id, e);
-      return [];
+    if (q.includes('WITH claimed AS')) {
+      // Atomic award statement: [matchId, ids[], names[], avatars[], points[], wins[]]
+      const [matchId, ids, names, avatars, pointsArr, winsArr] = values;
+      if (matches.has(matchId)) return [{ awarded: 0 }];
+      matches.add(matchId);
+      ids.forEach((id, i) => {
+        const e = entries.get(id) || { user_id: id, name: names[i], avatar: avatars[i], points: 0, games: 0, wins: 0 };
+        e.name = names[i]; if (avatars[i]) e.avatar = avatars[i];
+        e.points = Math.max(0, e.points + pointsArr[i]); e.games += 1; e.wins += winsArr[i];
+        entries.set(id, e);
+      });
+      return [{ awarded: ids.length }];
     }
     if (q.includes('FROM leaderboard_entries')) {
       return [...entries.values()].sort((a, b) => b.points - a.points).slice(0, values[0]);
@@ -479,6 +481,8 @@ test('CORS allows Discord origins and rejects others', () => {
   assert.equal(corsOriginAllowed('https://discord.com'), true);
   assert.equal(corsOriginAllowed('https://zzue-activity.onrender.com'), true);
   assert.equal(corsOriginAllowed('https://evil.example.com'), false);
+  assert.equal(corsOriginAllowed('https://someone-else.onrender.com'), false);
+  assert.equal(corsOriginAllowed('https://evil.discord.com'), false);
   assert.equal(corsOriginAllowed(undefined), true);
 });
 
@@ -486,4 +490,151 @@ test('avatar images go through the proxy in the client', () => {
   const app = fs.readFileSync(new URL('../../client/src/App.jsx', import.meta.url), 'utf8');
   assert.equal(app.includes('src={p.avatar}'), false);
   assert.ok(app.includes('/.proxy/api/avatar/${id}/${hash}'));
+});
+
+
+// ---- Second-audit regression tests ----
+
+test('impostor: spectator/late joiner gets no secret, no points, never impostor', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'imp-spec', [
+    { id: '11111', name: 'A' }, { id: '22222', name: 'B' }, { id: '33333', name: 'C' },
+  ]);
+  rooms.selectGame(room, '11111', 'impostor-word');
+  room.settings.rounds = 2;
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  rooms.joinRoom(fakeSocket('s-late'), { roomId: 'imp-spec', user: { id: '44444', name: 'Late' } });
+  const late = rooms.sanitizeGameStateForUser(room, '44444');
+  assert.equal(late.secretWord, null);
+  assert.equal(late.category, null);
+  assert.deepEqual(late.clues, {});
+  assert.equal(late.spectating, true);
+  // Finish round as citizens: late joiner must not score.
+  rooms.finishImpostorRound(room, 'citizens');
+  assert.equal(room.players.get('44444').score, 0);
+  assert.equal(room.gameState.matchScores['44444'], undefined);
+  // Next round: impostor is a participant, never the late joiner.
+  rooms.clearTimers(room);
+  rooms.nextImpostorRound(room);
+  assert.notEqual(room.gameState.impostorId, '44444');
+  assert.ok(['11111', '22222', '33333'].includes(room.gameState.impostorId));
+  rooms.clearTimers(room);
+});
+
+test('phase guard: cannot select or restart mid-match; abort awards nothing', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'phase', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  assert.equal(rooms.startGame(room, '11111').error !== undefined || rooms.startGame(room, '11111').errorAr !== undefined, true); // lobby: no start
+  rooms.selectGame(room, '11111', 'hidden-treasure');
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  const matchId = room.currentMatchId;
+  rooms.selectGame(room, '11111', 'trivia-clash');
+  assert.equal(room.selectedGameId, 'hidden-treasure');
+  assert.equal(room.phase, 'playing');
+  const again = rooms.startGame(room, '11111');
+  assert.ok(again.errorAr || again.error);
+  assert.equal(room.currentMatchId, matchId);
+  rooms.backToLobby(room, '11111');
+  assert.equal(room.phase, 'lobby');
+  assert.equal(room.matchStartedAt, null);
+  rooms.clearTimers(room);
+});
+
+test('minimum players counts connected only; TTT seats skip disconnected', () => {
+  const rooms = manager();
+  const { room, sockets } = roomWith(rooms, 'minconn', [
+    { id: '11111', name: 'A' }, { id: '22222', name: 'B' }, { id: '33333', name: 'C' },
+  ]);
+  rooms.leaveRoom(sockets[2]); // C disconnected, in grace
+  rooms.selectGame(room, '11111', 'impostor-word');
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  // 2 connected humans + auto bot = 3 participants; disconnected C excluded.
+  assert.equal(room.matchParticipants.has('33333'), false);
+  assert.equal(room.matchParticipants.size, 3);
+  assert.notEqual(room.gameState.impostorId, '33333');
+  rooms.clearTimers(room);
+  rooms.backToLobby(room, '11111');
+  rooms.selectGame(room, '11111', 'tic-tac-toe');
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  assert.deepEqual([...room.gameState.seats].sort(), ['11111', '22222']);
+  rooms.clearTimers(room);
+  for (const p of room.players.values()) { if (p.disconnectTimer) clearTimeout(p.disconnectTimer); if (p.hostTransferTimer) clearTimeout(p.hostTransferTimer); }
+});
+
+test('host disconnect transfers host after 10s, keeps seat and points', () => {
+  const rooms = manager();
+  const { room, sockets } = roomWith(rooms, 'hostxfer', [{ id: '11111', name: 'Host' }, { id: '22222', name: 'Guest' }]);
+  room.players.get('11111').score = 55;
+  rooms.leaveRoom(sockets[0]);
+  assert.equal(room.hostId, '11111'); // short grace first
+  const timer = room.players.get('11111').hostTransferTimer;
+  assert.ok(timer);
+  timer._onTimeout();
+  clearTimeout(timer);
+  assert.equal(room.hostId, '22222');
+  assert.equal(room.players.get('11111').score, 55); // seat/points kept
+  // New host can run the lobby immediately.
+  rooms.selectGame(room, '22222', 'trivia-clash');
+  assert.equal(room.phase, 'setup');
+  // Old host reconnects as a normal player.
+  rooms.joinRoom(fakeSocket('s-back2'), { roomId: 'hostxfer', user: { id: '11111', name: 'Host' } });
+  assert.equal(room.hostId, '22222');
+  assert.equal(room.players.get('11111').connected, true);
+  for (const p of room.players.values()) { if (p.disconnectTimer) clearTimeout(p.disconnectTimer); if (p.hostTransferTimer) clearTimeout(p.hostTransferTimer); }
+});
+
+test('treasure AFK timeout consumes a dig and round terminates', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'afk2', [{ id: '11111', name: 'A' }]);
+  rooms.selectGame(room, '11111', 'hidden-treasure');
+  room.settings.rounds = 1;
+  rooms.startGame(room, '11111');
+  const gs = room.gameState;
+  gs.digsLeft = 2;
+  let guard = 0;
+  while (gs.subPhase === 'playing' && guard < 5) {
+    const timer = room.timers[room.timers.length - 1];
+    timer._onTimeout();
+    clearTimeout(timer);
+    guard += 1;
+  }
+  assert.equal(gs.subPhase, 'round_end');
+  assert.equal(gs.digsLeft, 0);
+  rooms.clearTimers(room);
+});
+
+test('guess cooldown not consumed by empty guess; wrong counter cannot be bypassed', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'guess2', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  room.matchParticipants = new Set(['11111', '22222']);
+  room.phase = 'playing';
+  rooms.initPixelReveal(room);
+  rooms.submitPixelGuess(room, '11111', '');
+  rooms.submitPixelGuess(room, '11111', null);
+  rooms.submitPixelGuess(room, '11111', room.gameState.scene.ar); // correct right after empties
+  assert.equal(room.gameState.subPhase, 'round_end');
+  rooms.clearTimers(room);
+  rooms.initPixelReveal(room);
+  const gs = room.gameState;
+  gs.wrongCounts['11111'] = 8;
+  // Flood shared list with other players' guesses: counter must still block.
+  for (let i = 0; i < 20; i += 1) gs.wrongGuesses.push({ by: '22222', text: `x${i}` });
+  gs.wrongGuesses = gs.wrongGuesses.slice(-12);
+  rooms.submitPixelGuess(room, '11111', 'تخمين آخر');
+  assert.equal(gs.wrongCounts['11111'], 8);
+  rooms.clearTimers(room);
+});
+
+test('leaderboard negative points subtract with floor at zero', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'zzue-lb2-')), 'lb.json');
+  const lb = new Leaderboard(file);
+  const mk = (a, b) => [
+    { id: '111111111111111111', name: 'A', avatar: null, isBot: false, matchScore: a },
+    { id: '222222222222222222', name: 'B', avatar: null, isBot: false, matchScore: b },
+  ];
+  assert.equal(lb.awardMatch('m1', mk(100, 50)), true);
+  assert.equal(lb.awardMatch('m2', mk(-30, -80)), true);
+  const top = lb.top(2);
+  assert.equal(top.find((e) => e.name === 'A').totalPoints, 70);
+  assert.equal(top.find((e) => e.name === 'B').totalPoints, 0);
 });

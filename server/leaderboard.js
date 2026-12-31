@@ -76,7 +76,9 @@ export class Leaderboard {
     if (humans.length < 2) return null;
     const best = Math.max(...humans.map((p) => Number(p.matchScore) || 0));
     return humans.map((p) => {
-      const points = Math.max(0, Math.floor(Number(p.matchScore) || 0));
+      // Negative match scores (e.g. treasure bombs) do subtract from the
+      // cumulative total, floored at 0 per entry when applied.
+      const points = Math.floor(Number(p.matchScore) || 0);
       const hash = typeof p.avatar === 'string'
         ? (p.avatar.match(/(a_)?[a-f0-9]{16,64}/i)?.[0] || null)
         : null;
@@ -107,7 +109,7 @@ export class Leaderboard {
       };
       existing.name = p.name || existing.name;
       if (p.avatar) existing.avatar = p.avatar;
-      existing.totalPoints += p.points;
+      existing.totalPoints = Math.max(0, existing.totalPoints + p.points);
       existing.gamesPlayed += 1;
       existing.wins += p.win;
       existing.updatedAt = Date.now();
@@ -168,25 +170,39 @@ export class Leaderboard {
     const players = this.normalizeRanking(ranking);
     if (!players) return false;
     await this.ensureSchema();
-    // Claim the match first: no inserted row means it was already counted.
-    const claimed = await this.sql`
-      INSERT INTO leaderboard_matches (match_id) VALUES (${matchId})
-      ON CONFLICT (match_id) DO NOTHING
-      RETURNING match_id`;
-    if (!claimed || claimed.length === 0) return false;
-    for (const p of players) {
-      await this.sql`
+    // Atomic award: claim + all upserts run as ONE SQL statement, so a
+    // failure cannot leave a claimed match with partially-written points.
+    // If the match was already claimed, the CTE yields no rows and nothing
+    // is written. Points floor at 0 per entry.
+    const values = players.map((p) => [p.id, p.name, p.avatar, p.points, p.win]);
+    const rows = await this.sql`
+      WITH claimed AS (
+        INSERT INTO leaderboard_matches (match_id) VALUES (${matchId})
+        ON CONFLICT (match_id) DO NOTHING
+        RETURNING match_id
+      ), incoming(user_id, name, avatar, points, win) AS (
+        SELECT * FROM unnest(
+          ${values.map((v) => v[0])}::text[],
+          ${values.map((v) => v[1])}::text[],
+          ${values.map((v) => v[2])}::text[],
+          ${values.map((v) => v[3])}::bigint[],
+          ${values.map((v) => v[4])}::int[]
+        )
+      ), upserted AS (
         INSERT INTO leaderboard_entries (user_id, name, avatar, points, games, wins, updated_at)
-        VALUES (${p.id}, ${p.name}, ${p.avatar}, ${p.points}, 1, ${p.win}, now())
+        SELECT i.user_id, i.name, i.avatar, GREATEST(0, i.points), 1, i.win, now()
+        FROM incoming i CROSS JOIN claimed
         ON CONFLICT (user_id) DO UPDATE SET
           name = EXCLUDED.name,
           avatar = COALESCE(EXCLUDED.avatar, leaderboard_entries.avatar),
-          points = leaderboard_entries.points + EXCLUDED.points,
+          points = GREATEST(0, leaderboard_entries.points + (SELECT i2.points FROM incoming i2 WHERE i2.user_id = leaderboard_entries.user_id)),
           games = leaderboard_entries.games + 1,
           wins = leaderboard_entries.wins + EXCLUDED.wins,
-          updated_at = now()`;
-    }
-    return true;
+          updated_at = now()
+        RETURNING user_id
+      )
+      SELECT count(*)::int AS awarded FROM upserted`;
+    return Number(rows?.[0]?.awarded || 0) > 0;
   }
 
   async topAsync(limit = 20) {

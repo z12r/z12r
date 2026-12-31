@@ -257,7 +257,7 @@ export default function App() {
 
   const handleJoinSubmit = (e) => {
     e.preventDefault();
-    const cleanName = joinName.trim() || (lang === 'ar' ? 'لاعب ZZUE' : 'ZZUE Player');
+    const cleanName = joinName.trim() || (lang === 'ar' ? 'لاعب' : 'Player');
     const cleanRoom = joinRoom.trim() || 'ZZUE-LOBBY';
     sessionStorage.setItem('zzue_player_name', cleanName);
     const updated = {
@@ -388,10 +388,10 @@ export default function App() {
       <div className="modal-backdrop">
         <div className="modal-card" style={{ textAlign: 'center' }}>
           <div className="brand-logo" style={{ margin: '0 auto', width: 52, height: 52, fontSize: 20 }}>Z</div>
-          <h2>تعذّر تشغيل ZZUE Activity</h2>
+          <h2>تعذّر تشغيل مركز الألعاب</h2>
           <p style={{ color: '#fca5a5', fontSize: 13.5, lineHeight: 1.6 }}>{bootError}</p>
           <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-            تأكد من ضبط DISCORD_CLIENT_ID و DISCORD_CLIENT_SECRET الخاصين ببوت ZZUE في ملف .env.
+            تأكد من ضبط DISCORD_CLIENT_ID و DISCORD_CLIENT_SECRET الخاصين بالبوت في ملف .env.
           </p>
         </div>
       </div>
@@ -412,7 +412,7 @@ export default function App() {
               <div className="join-brand-lockup">
                 <div className="brand-logo join-brand-mark">ZZ</div>
                 <div>
-                  <div className="join-brand-name">ZZUE <span>PARTY</span></div>
+                  <div className="join-brand-name">{lang === 'ar' ? 'مركز' : 'PARTY'} <span>{lang === 'ar' ? 'الألعاب' : 'GAMES HUB'}</span></div>
                   <div className="join-brand-caption">PLAY TOGETHER</div>
                 </div>
               </div>
@@ -455,7 +455,7 @@ export default function App() {
                   <div className="join-showcase-orbit orbit-b" />
                   <div className="join-showcase-card">
                     <div className="join-showcase-head">
-                      <span className="join-showcase-brand"><i /> ZZUE LOBBY</span>
+                      <span className="join-showcase-brand"><i /> PARTY LOBBY</span>
                       <span className="join-showcase-live"><i /> LIVE</span>
                     </div>
                     <div className="join-showcase-title">
@@ -601,7 +601,7 @@ export default function App() {
         <main className="stage" ref={stageRef}>
           {!room ? (
             <div className="panel" style={{ textAlign: 'center', margin: 'auto', padding: 36 }}>
-              <h3>{kickedNotice ? t.kickedNotice : lang === 'ar' ? 'جارٍ الاتصال بغرفة ZZUE...' : 'Connecting to ZZUE Lobby...'}</h3>
+              <h3>{kickedNotice ? t.kickedNotice : lang === 'ar' ? 'جارٍ الاتصال بالغرفة...' : 'Connecting to the lobby...'}</h3>
               {kickedNotice && <p style={{ color: 'var(--text-muted)', marginTop: 8 }}>{t.kickedSub}</p>}
             </div>
           ) : room.phase === 'lobby' ? (

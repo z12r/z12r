@@ -30,7 +30,7 @@ export default function ReactionArenaGame({ socket, room, myId, lang }) {
         const options = COLORS.filter((color) => color.id !== current);
         return options[Math.floor(Math.random() * options.length)].id;
       });
-    }, 145);
+    }, 320);
     return () => clearInterval(interval);
   }, [gs.subPhase, gs.round]);
 

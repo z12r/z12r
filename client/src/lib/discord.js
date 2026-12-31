@@ -74,7 +74,7 @@ export async function initDiscordSession() {
   }
 
   if (!clientId || clientId === 'YOUR_ZZUE_CLIENT_ID_HERE') {
-    throw new Error('لم يتم ضبط DISCORD_CLIENT_ID الخاص ببوت ZZUE في ملف .env');
+    throw new Error('لم يتم ضبط DISCORD_CLIENT_ID الخاص بالبوت في ملف .env');
   }
 
   const discordSdk = new DiscordSDK(clientId);

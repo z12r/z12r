@@ -240,6 +240,7 @@ export function MemorySequenceGame({ socket, room, myId, lang, timeLeft }) {
   useEffect(() => {
     if (gs.subPhase !== 'showing' || !gs.sequence?.length) return undefined;
     let i = 0;
+    const timers = [];
     setFlash(-1);
     const start = setTimeout(() => {
       const interval = setInterval(() => {
@@ -251,11 +252,15 @@ export function MemorySequenceGame({ socket, room, myId, lang, timeLeft }) {
         setFlash(gs.sequence[i]);
         sfx.click();
         i += 1;
-        setTimeout(() => setFlash(-1), 380);
+        timers.push(setTimeout(() => setFlash(-1), 380));
       }, 650);
-      return () => clearInterval(interval);
+      timers.push(interval);
     }, 500);
-    return () => clearTimeout(start);
+    timers.push(start);
+    return () => {
+      for (const t of timers) { clearTimeout(t); clearInterval(t); }
+      setFlash(-1);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sequenceKey]);
 

@@ -850,28 +850,6 @@ button:disabled {
   border-radius: 999px;
 }
 
-@media (max-width: 900px) {
-  .workspace {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr 250px;
-  }
-  .sidebar {
-    border-inline-start: none;
-    border-top: 1px solid var(--border);
-  }
-  .c4-board {
-    grid-template-columns: repeat(7, 40px);
-    gap: 5px;
-  }
-  .c4-cell {
-    width: 40px;
-    height: 40px;
-  }
-  .trivia-options {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* Mobile viewport, safe areas, and comfortable touch targets */
 html, body, #root {
   overflow-x: hidden;
@@ -946,40 +924,6 @@ button, input, select {
 
 .kick-btn:hover {
   background: rgba(237, 66, 69, 0.26);
-}
-
-@media (max-width: 900px) {
-  html, body, #root {
-    height: auto;
-    min-height: 100%;
-    overflow-y: auto;
-  }
-
-  .app-shell {
-    height: auto;
-    min-height: 100vh;
-    min-height: 100dvh;
-  }
-
-  .workspace {
-    grid-template-rows: minmax(320px, auto) auto;
-    overflow: visible;
-  }
-
-  .stage {
-    min-width: 0;
-    overflow: visible;
-    padding: 16px;
-  }
-
-  .sidebar {
-    min-height: 340px;
-    max-height: none;
-  }
-
-  .chat-wrap {
-    min-height: 240px;
-  }
 }
 
 @media (max-width: 560px) {
@@ -1388,7 +1332,6 @@ select:focus-visible {
   display: flex;
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
   color: var(--join-ink);
   background:
     radial-gradient(ellipse at 6% 12%, rgba(93, 72, 205, 0.22), transparent 36%),
@@ -2309,16 +2252,6 @@ html, body, #root {
   box-shadow: 0 14px 34px rgba(124, 92, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
-/* Responsive */
-@media (max-width: 900px) {
-  .workspace {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(320px, auto) auto;
-    padding: 12px 12px 104px;
-  }
-  .sidebar { border-top: 1px solid var(--border); }
-  .game-card-featured, .game-card-wide { grid-column: span 1; }
-}
 @media (max-width: 560px) {
   .topbar { margin: 10px 10px 0; border-radius: 17px; }
   .workspace { padding: 10px 10px 100px; gap: 12px; }
@@ -2382,8 +2315,12 @@ html, body, #root {
     touch-action: auto !important;
     direction: rtl;
   }
-  .stage { overflow: visible; direction: rtl; }
-  .sidebar { margin-top: 12px; overflow: visible; direction: rtl; }
+  .workspace { padding: 12px 12px 104px; }
+  .stage { overflow: visible; direction: rtl; padding: 16px; min-width: 0; }
+  .sidebar { margin-top: 12px; overflow: visible; direction: rtl; border-top: 1px solid var(--border); }
+  .trivia-options { grid-template-columns: 1fr; }
+  .chat-wrap { min-height: 240px; }
+  .game-card-featured, .game-card-wide { grid-column: span 1; }
   .game-card, .panel, .sidebar, .hero-banner, .topbar, .dock-menu {
     background: #171038 !important;
   }
