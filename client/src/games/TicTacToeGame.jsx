@@ -11,6 +11,9 @@ export default function TicTacToeGame({ socket, room, myId, t, timeLeft }) {
   const isPlayer = seats.includes(myId);
   const isMyTurn = gs.winner === null && seats[gs.turn] === myId;
   const isHost = room.hostId === myId;
+  const seatedHumans = [p0, p1].filter((p) => p && !p.isBot && p.connected !== false);
+  const seatedReady = seatedHumans.filter((p) => p.ready).length;
+  const allSeatedReady = seatedHumans.length > 0 && seatedReady === seatedHumans.length;
 
   useEffect(() => {
     if (gs.winner !== null && gs.winner !== 'draw') sfx.win();
@@ -73,14 +76,21 @@ export default function TicTacToeGame({ socket, room, myId, t, timeLeft }) {
         })}
       </div>
 
-      {gs.winner !== null && isHost && (
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button className="btn btn-primary" onClick={() => socket.emit('board:rematch', { swap: false })}>
-            <RefreshCw size={16} /> {t.rematch}
-          </button>
-          <button className="btn btn-ghost" onClick={() => socket.emit('board:rematch', { swap: true })}>
-            <ArrowLeftRight size={16} /> {t.swapRematch}
-          </button>
+      {gs.winner !== null && (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+          <div role="status" style={{ fontWeight: 800, color: allSeatedReady ? '#57f287' : '#fbbf24' }}>
+            {allSeatedReady ? `✅ ${t.ready} (${seatedReady}/${seatedHumans.length})` : `⏳ ${t.readyAgain} (${seatedReady}/${seatedHumans.length})`}
+          </div>
+          {isHost && (
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <button className="btn btn-primary" style={{ minHeight: 52 }} disabled={!allSeatedReady} onClick={() => socket.emit('board:rematch', { swap: false })}>
+                <RefreshCw size={16} /> {allSeatedReady ? t.rematch : `${t.waitingReady} (${seatedReady}/${seatedHumans.length})`}
+              </button>
+              <button className="btn btn-ghost" style={{ minHeight: 52 }} disabled={!allSeatedReady} onClick={() => socket.emit('board:rematch', { swap: true })}>
+                <ArrowLeftRight size={16} /> {t.swapRematch}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -2348,3 +2348,28 @@ html, body, #root {
   .topbar-meta .pill-room, .topbar-meta .pill-live, .topbar-meta .pill-preview { display: none !important; }
   .topbar-meta .pill { white-space: nowrap; font-size: 12px; padding: 7px 10px; }
 }
+
+/* Ready gate: prominent toggle beside players heading + per-player badges */
+.players-header { gap: 10px; }
+.ready-heading-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 52px; padding: 12px 18px; border-radius: 14px;
+  border: 2px solid rgba(251, 191, 36, 0.65);
+  background: rgba(251, 191, 36, 0.14); color: #fbbf24;
+  font-size: 15px; font-weight: 900; cursor: pointer; flex-shrink: 0;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.ready-heading-btn.is-ready {
+  border-color: rgba(87, 242, 135, 0.8);
+  background: rgba(87, 242, 135, 0.18); color: #57f287;
+}
+.ready-heading-btn:active { transform: scale(0.97); }
+.ready-summary { font-size: 12.5px; font-weight: 800; color: #fbbf24; margin-bottom: 10px; }
+.ready-summary.all-ready { color: #57f287; }
+.mini-tag.ready-badge { background: rgba(87, 242, 135, 0.18); color: #57f287; }
+.mini-tag.not-ready-badge { background: rgba(248, 113, 113, 0.16); color: #f87171; }
+.mini-tag.disconnected { background: rgba(148, 163, 184, 0.18); color: #94a3b8; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+@media (max-width: 900px) {
+  .ready-heading-btn { min-height: 56px; padding: 14px 20px; font-size: 16px; }
+}

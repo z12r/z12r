@@ -167,6 +167,9 @@ test('Socket.IO integration: drawing, cleanup, and host-only player kicking', as
   a.emit('room:select_game', { gameId: 'draw-guess' });
   const selected = await setupState;
   assert.equal(selected.selectedGameId, 'draw-guess');
+  a.emit('room:toggle_ready');
+  b.emit('room:toggle_ready');
+  await new Promise((resolve) => setTimeout(resolve, 50));
   const joinedState = once(b, 'room:state');
   a.emit('room:start_game', {}, (result) => assert.equal(result.ok, true));
   const startState = await joinedState;
@@ -374,6 +377,9 @@ test('hidden treasure never leaks positions before digging and awards team point
 import { isDictionaryWord, guessMatches } from '../gameEngine.js';
 import { corsOriginAllowed } from '../server.js';
 
+function readyAll(room) {
+  for (const p of room.players.values()) if (!p.isBot && p.connected !== false) p.ready = true;
+}
 function roomWith(rooms, roomId, users) {
   const sockets = users.map((u) => fakeSocket(`s-${u.id}`));
   users.forEach((u, i) => rooms.joinRoom(sockets[i], { roomId, user: u }));
@@ -453,7 +459,7 @@ test('leaderboard ranking excludes spectators and late joiners', () => {
   ]);
   room.selectedGameId = 'tic-tac-toe';
   rooms.selectGame(room, '11111', 'tic-tac-toe');
-  assert.equal(rooms.startGame(room, '11111').ok, true);
+  readyAll(room); assert.equal(rooms.startGame(room, '11111').ok, true);
   assert.deepEqual([...room.matchParticipants].sort(), ['11111', '22222']);
   rooms.playTicTacToeCell(room, '11111', 0);
   rooms.playTicTacToeCell(room, '22222', 3);
@@ -466,7 +472,7 @@ test('leaderboard ranking excludes spectators and late joiners', () => {
   const rooms2 = manager();
   const { room: room2 } = roomWith(rooms2, 'late', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
   rooms2.selectGame(room2, '11111', 'hidden-treasure');
-  rooms2.startGame(room2, '11111');
+  readyAll(room2); rooms2.startGame(room2, '11111');
   rooms2.joinRoom(fakeSocket('s-late'), { roomId: 'late', user: { id: '33333', name: 'Late' } });
   const gs = room2.gameState;
   const treasureCell = gs.treasures[0];
@@ -483,7 +489,7 @@ test('AFK timers exist for treasure and tic-tac-toe and pass the turn', () => {
   const rooms = manager();
   const { room } = roomWith(rooms, 'afk', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
   rooms.selectGame(room, '11111', 'hidden-treasure');
-  rooms.startGame(room, '11111');
+  readyAll(room); rooms.startGame(room, '11111');
   assert.ok(room.gameState.endsAt > Date.now());
   const firstTurn = room.gameState.turnOrder[room.gameState.turnIndex];
   const timer = room.timers[room.timers.length - 1];
@@ -493,7 +499,7 @@ test('AFK timers exist for treasure and tic-tac-toe and pass the turn', () => {
   rooms.clearTimers(room);
   rooms.backToLobby(room, '11111');
   rooms.selectGame(room, '11111', 'tic-tac-toe');
-  rooms.startGame(room, '11111');
+  readyAll(room); rooms.startGame(room, '11111');
   assert.ok(room.gameState.endsAt > Date.now());
   const tttTimer = room.timers[room.timers.length - 1];
   tttTimer._onTimeout();
@@ -506,13 +512,13 @@ test('bots fill minimum players: impostor 2 humans, draw solo bot never draws', 
   const rooms = manager();
   const { room } = roomWith(rooms, 'imp', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
   rooms.selectGame(room, '11111', 'impostor-word');
-  assert.equal(rooms.startGame(room, '11111').ok, true);
+  readyAll(room); assert.equal(rooms.startGame(room, '11111').ok, true);
   assert.equal([...room.players.values()].filter((p) => p.isBot).length, 1);
   rooms.clearTimers(room);
   const rooms2 = manager();
   const { room: room2 } = roomWith(rooms2, 'drawsolo', [{ id: '11111', name: 'A' }]);
   rooms2.selectGame(room2, '11111', 'draw-guess');
-  assert.equal(rooms2.startGame(room2, '11111').ok, true);
+  readyAll(room2); assert.equal(rooms2.startGame(room2, '11111').ok, true);
   assert.equal(room2.gameState.artistId, '11111');
   rooms2.clearTimers(room2);
 });
@@ -553,7 +559,7 @@ test('impostor: spectator/late joiner gets no secret, no points, never impostor'
   ]);
   rooms.selectGame(room, '11111', 'impostor-word');
   room.settings.rounds = 2;
-  assert.equal(rooms.startGame(room, '11111').ok, true);
+  readyAll(room); assert.equal(rooms.startGame(room, '11111').ok, true);
   rooms.joinRoom(fakeSocket('s-late'), { roomId: 'imp-spec', user: { id: '44444', name: 'Late' } });
   const late = rooms.sanitizeGameStateForUser(room, '44444');
   assert.equal(late.secretWord, null);
@@ -575,14 +581,14 @@ test('impostor: spectator/late joiner gets no secret, no points, never impostor'
 test('phase guard: cannot select or restart mid-match; abort awards nothing', () => {
   const rooms = manager();
   const { room } = roomWith(rooms, 'phase', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
-  assert.equal(rooms.startGame(room, '11111').error !== undefined || rooms.startGame(room, '11111').errorAr !== undefined, true); // lobby: no start
+  const lobbyStart = rooms.startGame(room, '11111'); assert.ok(lobbyStart.error || lobbyStart.errorAr); // lobby: no start
   rooms.selectGame(room, '11111', 'hidden-treasure');
-  assert.equal(rooms.startGame(room, '11111').ok, true);
+  readyAll(room); assert.equal(rooms.startGame(room, '11111').ok, true);
   const matchId = room.currentMatchId;
   rooms.selectGame(room, '11111', 'trivia-clash');
   assert.equal(room.selectedGameId, 'hidden-treasure');
   assert.equal(room.phase, 'playing');
-  const again = rooms.startGame(room, '11111');
+  const again = rooms.startGame(room, '11111'); // mid-match: phase guard
   assert.ok(again.errorAr || again.error);
   assert.equal(room.currentMatchId, matchId);
   rooms.backToLobby(room, '11111');
@@ -598,7 +604,7 @@ test('minimum players counts connected only; TTT seats skip disconnected', () =>
   ]);
   rooms.leaveRoom(sockets[2]); // C disconnected, in grace
   rooms.selectGame(room, '11111', 'impostor-word');
-  assert.equal(rooms.startGame(room, '11111').ok, true);
+  readyAll(room); assert.equal(rooms.startGame(room, '11111').ok, true);
   // 2 connected humans + auto bot = 3 participants; disconnected C excluded.
   assert.equal(room.matchParticipants.has('33333'), false);
   assert.equal(room.matchParticipants.size, 3);
@@ -606,7 +612,7 @@ test('minimum players counts connected only; TTT seats skip disconnected', () =>
   rooms.clearTimers(room);
   rooms.backToLobby(room, '11111');
   rooms.selectGame(room, '11111', 'tic-tac-toe');
-  assert.equal(rooms.startGame(room, '11111').ok, true);
+  readyAll(room); assert.equal(rooms.startGame(room, '11111').ok, true);
   assert.deepEqual([...room.gameState.seats].sort(), ['11111', '22222']);
   rooms.clearTimers(room);
   for (const p of room.players.values()) { if (p.disconnectTimer) clearTimeout(p.disconnectTimer); if (p.hostTransferTimer) clearTimeout(p.hostTransferTimer); }
@@ -639,7 +645,7 @@ test('treasure AFK timeout consumes a dig and round terminates', () => {
   const { room } = roomWith(rooms, 'afk2', [{ id: '11111', name: 'A' }]);
   rooms.selectGame(room, '11111', 'hidden-treasure');
   room.settings.rounds = 1;
-  rooms.startGame(room, '11111');
+  readyAll(room); rooms.startGame(room, '11111');
   const gs = room.gameState;
   gs.digsLeft = 2;
   let guard = 0;
@@ -764,7 +770,7 @@ test('kicked mid-match participant is excluded from results and leaderboard', as
     { id: '11111', name: 'A' }, { id: '22222', name: 'B' }, { id: '33333', name: 'C' },
   ]);
   rooms.selectGame(room, '11111', 'trivia-clash');
-  rooms.startGame(room, '11111');
+  readyAll(room); rooms.startGame(room, '11111');
   room.gameState.matchScores['33333'] = 500;
   assert.equal(rooms.kickPlayer(room, '11111', '33333').ok, true);
   assert.equal(room.matchParticipants.has('33333'), false);
@@ -789,7 +795,7 @@ test('draw and impostor words never repeat in a room until bank exhausted', () =
   }
   // Real banks via game init paths:
   rooms.selectGame(room, '11111', 'draw-guess');
-  rooms.startGame(room, '11111');
+  readyAll(room); rooms.startGame(room, '11111');
   const choices1 = room.gameState.wordChoices.map((w) => w.ar);
   rooms.clearTimers(room);
   rooms.nextDrawRound(room);
@@ -798,7 +804,7 @@ test('draw and impostor words never repeat in a room until bank exhausted', () =
   rooms.clearTimers(room);
   rooms.backToLobby(room, '11111');
   rooms.selectGame(room, '11111', 'impostor-word');
-  rooms.startGame(room, '11111');
+  readyAll(room); rooms.startGame(room, '11111');
   const imp1 = room.gameState.wordObj.wordAr;
   rooms.clearTimers(room);
   rooms.nextImpostorRound(room);
@@ -939,4 +945,57 @@ test('never-repeat: many rounds of every game in one room have zero repeats', ()
     rooms.clearTimers(room);
   }
   uniq(triviaSeen, 'trivia repeats');
+});
+
+test('ready gate: start blocked until every connected human is ready', () => {
+  const rooms = manager();
+  const { room, sockets } = roomWith(rooms, 'ready-gate', [
+    { id: '11111', name: 'A' }, { id: '22222', name: 'B' }, { id: '33333', name: 'C' },
+  ]);
+  rooms.selectGame(room, '11111', 'hidden-treasure');
+  // Nobody ready (select resets ready): blocked, names listed.
+  let res = rooms.startGame(room, '11111');
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'not_ready');
+  assert.deepEqual(res.notReady.sort(), ['A', 'B', 'C']);
+  assert.equal(room.phase, 'setup');
+  // Host + B ready, C not: still blocked.
+  rooms.toggleReady(room, '11111');
+  rooms.toggleReady(room, '22222');
+  res = rooms.startGame(room, '11111');
+  assert.equal(res.ok, false);
+  assert.deepEqual(res.notReady, ['C']);
+  assert.equal(res.readyCount, 2);
+  // C disconnects (grace): excluded, start allowed.
+  rooms.leaveRoom(sockets[2]);
+  res = rooms.startGame(room, '11111');
+  assert.equal(res.ok, true);
+  rooms.clearTimers(room);
+  // Finish -> ready reset; play again blocked until all ready again.
+  rooms.finishGame(room, {});
+  assert.equal(room.phase, 'results');
+  assert.equal([...room.players.values()].filter((p) => !p.isBot && p.connected !== false).every((p) => !p.ready), true);
+  res = rooms.startGame(room, '11111');
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'not_ready');
+  rooms.toggleReady(room, '11111');
+  rooms.toggleReady(room, '22222');
+  res = rooms.startGame(room, '11111');
+  assert.equal(res.ok, true);
+  rooms.clearTimers(room);
+  for (const p of room.players.values()) { if (p.disconnectTimer) clearTimeout(p.disconnectTimer); if (p.hostTransferTimer) clearTimeout(p.hostTransferTimer); }
+
+  // Selecting a game resets ready; bots are auto-ready.
+  const rooms2 = manager();
+  const { room: room2 } = roomWith(rooms2, 'ready-bot', [{ id: '11111', name: 'A' }]);
+  rooms2.toggleReady(room2, '11111');
+  assert.equal(room2.players.get('11111').ready, true);
+  rooms2.selectGame(room2, '11111', 'impostor-word');
+  assert.equal(room2.players.get('11111').ready, false); // reset on select
+  rooms2.addDemoBot(room2, '11111');
+  const bot = [...room2.players.values()].find((p) => p.isBot);
+  assert.equal(bot.ready, true);
+  rooms2.toggleReady(room2, '11111');
+  assert.equal(rooms2.startGame(room2, '11111').ok, true); // human ready + bots auto-ready
+  rooms2.clearTimers(room2);
 });

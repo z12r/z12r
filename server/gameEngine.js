@@ -265,6 +265,38 @@ export class RoomManager {
     return [...room.players.values()].filter((p) => p.isBot || p.connected !== false).length;
   }
 
+  // Ready gate: bots are always ready; every connected human (host
+  // included) must press ready before a match can start. Humans inside
+  // the disconnect grace period are excluded.
+  resetReady(room) {
+    for (const p of room.players.values()) p.ready = !!p.isBot;
+  }
+
+  readyGate(room, onlyIds = null) {
+    const humans = this.getConnectedHumans(room)
+      .filter((p) => !onlyIds || onlyIds.includes(p.id));
+    const notReady = humans.filter((p) => !p.ready);
+    return {
+      ok: notReady.length === 0,
+      readyCount: humans.length - notReady.length,
+      total: humans.length,
+      notReadyNames: notReady.map((p) => p.name),
+    };
+  }
+
+  readyGateError(gate) {
+    const names = gate.notReadyNames.join('، ');
+    return {
+      ok: false,
+      code: 'not_ready',
+      readyCount: gate.readyCount,
+      total: gate.total,
+      notReady: gate.notReadyNames,
+      errorAr: `ما يقدر يبدأ إلا إذا الكل جاهز (${gate.readyCount}/${gate.total}). مو جاهز: ${names}`,
+      errorEn: `Cannot start until everyone is ready (${gate.readyCount}/${gate.total}). Not ready: ${gate.notReadyNames.join(', ')}`,
+    };
+  }
+
   addSystemMessage(room, textAr, textEn, extra = {}) {
     room.chat.push({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -546,6 +578,7 @@ export class RoomManager {
     else if (gameId === 'code-breaker') room.settings.rounds = 3;
     else if (['pixel-reveal', 'guess-price', 'who-am-i'].includes(gameId)) room.settings.rounds = 5;
     else if (gameId === 'hidden-treasure') room.settings.rounds = 3;
+    this.resetReady(room);
     this.broadcastRoom(room);
   }
 
@@ -566,9 +599,10 @@ export class RoomManager {
   }
 
   toggleReady(room, userId) {
-    if (room.phase === 'playing') return;
+    const tttDone = room.gameState?.type === 'tic-tac-toe' && room.gameState.winner !== null;
+    if (room.phase === 'playing' && !tttDone) return;
     const p = room.players.get(userId);
-    if (!p) return;
+    if (!p || p.isBot) return;
     p.ready = !p.ready;
     this.broadcastRoom(room);
   }
@@ -581,9 +615,7 @@ export class RoomManager {
     room.gameState = null;
     room.lastResults = null;
     room.matchParticipants = null;
-    for (const p of room.players.values()) {
-      if (!p.isBot) p.ready = false;
-    }
+    this.resetReady(room);
     this.broadcastRoom(room);
   }
 
@@ -674,6 +706,9 @@ export class RoomManager {
     }
     const cat = GAMES_CATALOG.find((g) => g.id === room.selectedGameId);
     if (!cat) return { error: 'Game not found' };
+
+    const gate = this.readyGate(room);
+    if (!gate.ok) return this.readyGateError(gate);
 
     // Auto-add AI bots until the minimum player count is reached
     // (e.g. impostor with 2 humans gets a bot; draw-guess solo gets a guesser).
@@ -1272,6 +1307,7 @@ export class RoomManager {
     if (res) {
       gs.winner = res.winner;
       gs.winningLine = res.line;
+      this.resetReady(room); // rematch needs everyone ready again
       gs.endsAt = null;
       this.clearTimers(room);
       if (res.winner === 0 || res.winner === 1) {
@@ -1294,8 +1330,10 @@ export class RoomManager {
 
   rematchBoardGame(room, userId, swap = false) {
     const gs = room.gameState;
-    if (!gs || gs.type !== 'tic-tac-toe' || gs.winner === null) return;
-    if (!gs.seats.includes(userId) && room.hostId !== userId) return;
+    if (!gs || gs.type !== 'tic-tac-toe' || gs.winner === null) return { ok: false };
+    if (!gs.seats.includes(userId) && room.hostId !== userId) return { ok: false };
+    const gate = this.readyGate(room, gs.seats);
+    if (!gate.ok) return this.readyGateError(gate);
     const seats = swap ? [gs.seats[1], gs.seats[0]] : [...gs.seats];
     this.clearTimers(room);
     room.matchStartedAt = Date.now();
@@ -1313,6 +1351,7 @@ export class RoomManager {
     this.armTicTacToeTimer(room);
     this.broadcastRoom(room);
     this.maybeTriggerTicTacToeBot(room);
+    return { ok: true };
   }
 
   maybeTriggerTicTacToeBot(room) {
@@ -2222,6 +2261,7 @@ export class RoomManager {
       ranking,
     };
     this.awardLeaderboard(room, ranking);
+    this.resetReady(room); // play again needs everyone ready again
     room.matchParticipants = null;
     room.gameState = null;
     this.broadcastRoom(room);

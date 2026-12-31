@@ -344,6 +344,16 @@ export default function App() {
   );
   const isHost = room?.hostId === myId;
   const me = room?.players?.find((p) => p.id === myId);
+  const connectedHumans = (room?.players || []).filter((p) => !p.isBot && p.connected !== false);
+  const readyCount = connectedHumans.filter((p) => p.ready).length;
+  const allReady = connectedHumans.length > 0 && readyCount === connectedHumans.length;
+  const notReadyNames = connectedHumans.filter((p) => !p.ready).map((p) => p.name);
+  const tttDone = room?.gameState?.type === 'tic-tac-toe' && room.gameState.winner !== null;
+  const canToggleReady = !!room && (room.phase !== 'playing' || tttDone);
+  const toggleReady = () => {
+    sfx.click();
+    socketRef.current?.emit('room:toggle_ready');
+  };
   const selectedGame = room?.catalog?.find((g) => g.id === room.selectedGameId);
 
   // Keep the Discord profile presence in sync with what the player is doing.
@@ -407,6 +417,8 @@ export default function App() {
     socketRef.current?.emit('room:start_game', {}, (res) => {
       if (res?.errorAr || res?.errorEn) {
         setStartError(lang === 'ar' ? res.errorAr : res.errorEn);
+      } else {
+        setStartError('');
       }
     });
   };
@@ -642,10 +654,7 @@ export default function App() {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button
                     className={`btn ${me?.ready ? 'btn-success' : 'btn-ghost'}`}
-                    onClick={() => {
-                      sfx.click();
-                      socketRef.current?.emit('room:toggle_ready');
-                    }}
+                    onClick={toggleReady}
                   >
                     <CheckCircle2 size={16} />
                     {me?.ready ? t.ready : t.notReady}
@@ -880,13 +889,24 @@ export default function App() {
                 </div>
               )}
 
+              {!allReady && (
+                <div role="status" style={{ textAlign: 'center', fontWeight: 800, color: '#fbbf24', marginBottom: 12 }}>
+                  ⏳ {t.waitingReady} ({readyCount}/{connectedHumans.length})
+                  {notReadyNames.length > 0 && <> — {t.notReadyBadge}: {notReadyNames.join(lang === 'ar' ? '، ' : ', ')}</>}
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 {isHost ? (
-                  <button className="btn btn-success" style={{ padding: '12px 26px', fontSize: 15 }} onClick={handleStartGame}>
-                    <Play size={17} /> {t.startGame}
+                  <button
+                    className="btn btn-success"
+                    style={{ padding: '12px 26px', fontSize: 15, minHeight: 52 }}
+                    disabled={!allReady}
+                    onClick={handleStartGame}
+                  >
+                    <Play size={17} /> {allReady ? t.startGame : `${t.waitingReady} (${readyCount}/${connectedHumans.length})`}
                   </button>
                 ) : (
-                  <span className="pill">{t.waitingHostStart}</span>
+                  <span className="pill">{allReady ? t.waitingHostStart : `${t.waitingReady} (${readyCount}/${connectedHumans.length})`}</span>
                 )}
               </div>
             </div>
@@ -990,10 +1010,18 @@ export default function App() {
                 ))}
               </div>
 
+              <div role="status" style={{ fontWeight: 800, color: allReady ? '#57f287' : '#fbbf24', marginBottom: 14 }}>
+                {allReady ? `✅ ${t.ready} (${readyCount}/${connectedHumans.length})` : `⏳ ${t.readyAgain} (${readyCount}/${connectedHumans.length})`}
+              </div>
+              {startError && (
+                <div role="alert" style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(237,66,69,0.16)', color: '#fca5a5', fontSize: 13, marginBottom: 14 }}>
+                  {startError}
+                </div>
+              )}
               {isHost && (
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                  <button className="btn btn-success" onClick={handleStartGame}>
-                    <Play size={16} /> {t.playAgain}
+                  <button className="btn btn-success" style={{ minHeight: 52 }} disabled={!allReady} onClick={handleStartGame}>
+                    <Play size={16} /> {allReady ? t.playAgain : `${t.waitingReady} (${readyCount}/${connectedHumans.length})`}
                   </button>
                   <button className="btn btn-ghost" onClick={() => socketRef.current?.emit('room:back_to_lobby')}>
                     {t.chooseAnother}
@@ -1007,10 +1035,27 @@ export default function App() {
         {/* Right/End Sidebar: Players Leaderboard + Quick Chat */}
         <aside className="sidebar" ref={playersRef}>
           <div className="side-section">
-            <div className="side-header">
-              <span>{t.playersPanel}</span>
-              <span>{room?.players?.length || 0}</span>
+            <div className="side-header players-header">
+              <span>{t.playersPanel} ({room?.players?.length || 0})</span>
+              {canToggleReady && me && (
+                <button
+                  type="button"
+                  className={`ready-heading-btn ${me.ready ? 'is-ready' : ''}`}
+                  aria-pressed={!!me.ready}
+                  onClick={toggleReady}
+                >
+                  <CheckCircle2 size={20} />
+                  {me.ready ? t.ready : t.notReady}
+                </button>
+              )}
             </div>
+            {canToggleReady && connectedHumans.length > 0 && (
+              <div role="status" className={`ready-summary ${allReady ? 'all-ready' : ''}`}>
+                {allReady
+                  ? `✅ ${lang === 'ar' ? 'الكل جاهز' : 'Everyone is ready'} (${readyCount}/${connectedHumans.length})`
+                  : `⏳ ${t.waitingReady} (${readyCount}/${connectedHumans.length})`}
+              </div>
+            )}
             <div className="players-list">
               {(room?.players || [])
                 .slice()
@@ -1027,7 +1072,13 @@ export default function App() {
                           </span>
                         )}
                         {p.isBot && <span className="mini-tag bot">{t.botBadge}</span>}
-                        {p.connected === false && <span className="mini-tag">{lang === 'ar' ? 'منقطع' : 'offline'}</span>}
+                        {p.connected === false ? (
+                          <span className="mini-tag disconnected">{t.disconnectedBadge}</span>
+                        ) : p.isBot || p.ready ? (
+                          <span className="mini-tag ready-badge">{t.ready}</span>
+                        ) : (
+                          <span className="mini-tag not-ready-badge">{t.notReadyBadge}</span>
+                        )}
                         {p.id === myId && <span className="mini-tag">{t.youBadge}</span>}
                       </div>
                     </div>
