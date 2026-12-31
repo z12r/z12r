@@ -42,7 +42,7 @@ export const TEXT = {
     kickPlayer: 'طرد',
     kickedNotice: 'تم إخراجك من الغرفة',
     kickedSub: 'يمكنك الانضمام من جديد عبر فتح النشاط مرة أخرى.',
-    joinModalTitle: 'مرحباً بك في ZZUE Party',
+    joinModalTitle: 'مرحباً بك في مركز الألعاب الجماعية',
     joinModalSub: 'أدخل اسمك للانضمام إلى الغرفة الجماعية وتجربة الألعاب مع أصدقائك',
     yourName: 'اسمك في اللعب',
     roomInput: 'رمز الغرفة (لمشاركة أصدقائك)',

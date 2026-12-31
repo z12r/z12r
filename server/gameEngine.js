@@ -52,6 +52,7 @@ export class RoomManager {
     if (!this.rooms.has(cleanId)) {
       this.rooms.set(cleanId, {
         roomId: cleanId,
+        groupName: '',
         hostId: null,
         players: new Map(),
         selectedGameId: 'draw-guess',
@@ -258,6 +259,13 @@ export class RoomManager {
     }
     this.broadcastRoom(room);
     return { ok: true };
+  }
+
+  setGroupName(room, requesterId, name) {
+    if (room.hostId !== requesterId) return;
+    if (typeof name !== 'string') return;
+    room.groupName = name.replace(/\s+/g, ' ').trim().slice(0, 30);
+    this.broadcastRoom(room);
   }
 
   selectGame(room, requesterId, gameId) {
@@ -1124,6 +1132,7 @@ export class RoomManager {
       if (!p.socketId) continue;
       this.io.to(p.socketId).emit('room:state', {
         roomId: room.roomId,
+        groupName: room.groupName || '',
         hostId: room.hostId,
         phase: room.phase,
         selectedGameId: room.selectedGameId,

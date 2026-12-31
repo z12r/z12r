@@ -69,6 +69,7 @@ export default function App() {
   const [floatingReactions, setFloatingReactions] = useState([]);
   const [nowMs, setNowMs] = useState(Date.now());
   const [dockSection, setDockSection] = useState('home');
+  const [groupNameInput, setGroupNameInput] = useState('');
 
   // Join modal state (browser preview only)
   const [joinName, setJoinName] = useState('');
@@ -221,14 +222,15 @@ export default function App() {
   useEffect(() => {
     if (!session?.discordSdk || !room) return;
     const gameName = selectedGame ? (lang === 'ar' ? selectedGame.titleAr : selectedGame.titleEn) : '';
+    const group = room.groupName || 'مركز الألعاب الجماعية';
     if (room.phase === 'playing' && gameName) {
-      updateDiscordPresence(session.discordSdk, `يلعب ${gameName}`, 'ZZUE Party — مركز الألعاب الجماعية');
+      updateDiscordPresence(session.discordSdk, `يلعب ${gameName}`, group);
     } else if ((room.phase === 'setup' || room.phase === 'results') && gameName) {
-      updateDiscordPresence(session.discordSdk, 'يلعب ZZUE Party', gameName);
+      updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, gameName);
     } else {
-      updateDiscordPresence(session.discordSdk, 'يلعب ZZUE Party', 'في مركز الألعاب الجماعية');
+      updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, 'في مركز الألعاب الجماعية');
     }
-  }, [session?.discordSdk, room?.phase, selectedGame?.id, lang]);
+  }, [session?.discordSdk, room?.phase, room?.groupName, selectedGame?.id, lang]);
 
   const filteredCatalog = useMemo(() => {
     if (!room?.catalog) return [];
@@ -429,7 +431,7 @@ export default function App() {
               </section>
             </div>
 
-            <footer className="join-footer"><span>ZZUE PARTY <i>•</i> {lang === 'ar' ? 'العبوا معًا' : 'PLAY TOGETHER'}</span><span>{lang === 'ar' ? 'غرفة واحدة. ضحك كثير.' : 'ONE ROOM. ALL THE FUN.'}</span></footer>
+            <footer className="join-footer"><span>{lang === 'ar' ? 'مركز الألعاب الجماعية' : 'PARTY GAMES HUB'} <i>•</i> {lang === 'ar' ? 'العبوا معًا' : 'PLAY TOGETHER'}</span><span>{lang === 'ar' ? 'غرفة واحدة. ضحك كثير.' : 'ONE ROOM. ALL THE FUN.'}</span></footer>
           </div>
         </div>
       )}
@@ -439,7 +441,7 @@ export default function App() {
         <div className="brand">
           <div className="brand-logo">ZZ</div>
           <div>
-            <div className="brand-title">ZZUE Party</div>
+            <div className="brand-title">{room?.groupName || (lang === 'ar' ? 'مركز الألعاب الجماعية' : 'Party Games Hub')}</div>
             <div className="brand-sub">{t.brandSub}</div>
           </div>
         </div>
@@ -523,6 +525,31 @@ export default function App() {
                   )}
                 </div>
               </div>
+
+              {isHost ? (
+                <form
+                  className="group-name-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    sfx.click();
+                    socketRef.current?.emit('room:set_group_name', { name: groupNameInput });
+                  }}
+                >
+                  <input
+                    value={groupNameInput}
+                    onChange={(e) => setGroupNameInput(e.target.value)}
+                    placeholder={room.groupName || (lang === 'ar' ? 'اختر اسم القروب...' : 'Choose a group name...')}
+                    maxLength={30}
+                  />
+                  <button type="submit" className="btn btn-primary">
+                    {lang === 'ar' ? 'حفظ اسم القروب' : 'Save group name'}
+                  </button>
+                </form>
+              ) : (
+                <div className="waiting-host-banner" role="status">
+                  ⏳ {lang === 'ar' ? 'بانتظار المضيف يختار اللعبة — تقدر تشوف الألعاب بس ما تقدر تختار' : 'Waiting for the host to pick a game — you can browse, but only the host chooses'}
+                </div>
+              )}
 
               {/* Organized Category Tabs */}
               <div className="tabs-row" ref={gamesRef}>

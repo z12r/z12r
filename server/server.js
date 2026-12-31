@@ -126,6 +126,7 @@ export function createApp({ enableStatic = true } = {}) {
       if (typeof cb === 'function') cb(result.error ? { ok: false, error: result.error } : { ok: true, roomId: result.room.roomId, userId: result.player.id });
     });
     socket.on('room:select_game', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.selectGame(room, userId, typeof p.gameId === 'string' ? p.gameId : ''); });
+    socket.on('room:set_group_name', (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.setGroupName(room, userId, p.name); });
     socket.on('room:update_settings', (raw) => { const { room, userId } = getCtx(); if (room) rooms.updateSettings(room, userId, raw); });
     socket.on('room:toggle_ready', () => { const { room, userId } = getCtx(); if (room) rooms.toggleReady(room, userId); });
     socket.on('room:add_bot', () => { const { room, userId } = getCtx(); if (room) rooms.addDemoBot(room, userId); });
