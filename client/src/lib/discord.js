@@ -108,9 +108,8 @@ export async function initDiscordSession() {
   updateDiscordPresence(discordSdk);
 
   const u = auth.user;
-  const avatarUrl = u.avatar
-    ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=128`
-    : null;
+  // Served via our server: the Activity sandbox blocks direct Discord CDN images.
+  const avatarUrl = u.avatar ? `/api/avatar/${u.id}/${u.avatar}` : null;
 
   return {
     mode: 'discord',

@@ -109,6 +109,26 @@ export function createApp({ enableStatic = true } = {}) {
   }
   app.post(['/api/token', '/.proxy/api/token'], handleTokenExchange);
 
+  // Discord's Activity sandbox blocks direct cdn.discordapp.com images,
+  // so serve player avatars through our own origin.
+  app.get(['/api/avatar/:userId/:hash', '/.proxy/api/avatar/:userId/:hash'], async (req, res) => {
+    const { userId, hash } = req.params;
+    if (!/^\d{5,25}$/.test(userId) || !/^(a_)?[a-f0-9]{16,64}$/i.test(hash)) {
+      return res.status(400).json({ error: 'Invalid avatar' });
+    }
+    try {
+      const upstream = await fetch(`https://cdn.discordapp.com/avatars/${userId}/${hash}.png?size=128`);
+      if (!upstream.ok) return res.status(upstream.status).json({ error: 'Avatar not found' });
+      const buffer = Buffer.from(await upstream.arrayBuffer());
+      res.set('Content-Type', upstream.headers.get('content-type') || 'image/png');
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.send(buffer);
+    } catch (error) {
+      console.error('[ZZUE Activity] avatar proxy:', error.message);
+      return res.status(502).json({ error: 'Avatar unavailable' });
+    }
+  });
+
   io.on('connection', (socket) => {
     const getCtx = () => {
       const { roomId, userId } = socket.data || {};
