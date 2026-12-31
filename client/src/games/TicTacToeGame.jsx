@@ -53,7 +53,8 @@ export default function TicTacToeGame({ socket, room, myId, t, timeLeft }) {
       <div
         className="ttt-grid"
         style={{
-          gridTemplateColumns: `repeat(${gs.size}, ${gs.size === 4 ? 76 : 94}px)`,
+          gridTemplateColumns: `repeat(${gs.size}, minmax(0, 1fr))`,
+          width: 'min(320px, 100%)', margin: '0 auto',
         }}
       >
         {board.map((cell, idx) => {
@@ -62,7 +63,7 @@ export default function TicTacToeGame({ socket, room, myId, t, timeLeft }) {
             <button
               key={idx}
               className={`ttt-cell ${cell === 0 ? 'x' : cell === 1 ? 'o' : ''} ${win ? 'win' : ''}`}
-              style={gs.size === 4 ? { width: 76, height: 76, fontSize: 32 } : undefined}
+              style={{ width: '100%', aspectRatio: '1', height: 'auto', fontSize: gs.size === 4 ? 32 : 40 }}
               disabled={!isMyTurn || cell !== null}
               aria-label={`cell ${idx + 1}${cell === 0 ? ' X' : cell === 1 ? ' O' : ''}`}
               onClick={() => {

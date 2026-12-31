@@ -26,6 +26,30 @@ export default function ImpostorWordGame({ socket, room, myId, lang, timeLeft })
 
   const impostorPlayer = room.players.find((p) => p.id === gs.impostorId);
 
+  if (gs.spectating) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div className="panel" style={{ textAlign: 'center', padding: 24 }}>
+          <div style={{ fontSize: 20, fontWeight: 900, marginBottom: 8 }}>
+            {lang === 'ar' ? '👀 أنت تشاهد المباراة' : '👀 You are spectating'}
+          </div>
+          <div style={{ opacity: 0.85, fontWeight: 700 }}>
+            {lang === 'ar'
+              ? `جولة ${gs.round} / ${gs.totalRounds} — بتدخل اللعب من المباراة الجاية`
+              : `Round ${gs.round} / ${gs.totalRounds} — you will play from the next match`}
+          </div>
+          {gs.subPhase === 'round_end' && (
+            <div style={{ marginTop: 12, fontWeight: 900 }}>
+              {lang === 'ar'
+                ? `الجاسوس كان: ${impostorPlayer?.name || ''} • الكلمة السرية: ${gs.secretWord?.ar || ''}`
+                : `Impostor: ${impostorPlayer?.name || ''} • Secret word: ${gs.secretWord?.en || ''}`}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="game-topbar">

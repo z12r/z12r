@@ -111,11 +111,15 @@ export class Leaderboard {
   // count (anti-farming: solo / bot-only matches need 2+ real humans).
   normalizeRanking(ranking) {
     if (!Array.isArray(ranking)) return null;
-    const humans = ranking.filter(
-      (p) => p && !p.isBot && typeof p.id === 'string' && /^\d{5,25}$/.test(p.id),
-    );
+    const seen = new Set();
+    const humans = ranking.filter((p) => {
+      if (!p || p.isBot || typeof p.id !== 'string' || !/^\d{5,25}$/.test(p.id)) return false;
+      if (seen.has(p.id)) return false; // one human listed twice is not two humans
+      seen.add(p.id);
+      return true;
+    });
     if (humans.length < 2) return null;
-    const best = Math.max(...humans.map((p) => Number(p.matchScore) || 0));
+    const best = Math.max(...humans.map((p) => Math.floor(Number(p.matchScore) || 0)));
     return humans.map((p) => {
       // Negative match scores (e.g. treasure bombs) do subtract from the
       // weekly total, floored at 0 per entry when applied.

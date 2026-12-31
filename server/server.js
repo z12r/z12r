@@ -229,8 +229,19 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     const socketHits = new Map();
     // Every socket event is rate-limited per socket (normal play is far
     // below these caps; bursts that would flood room:state are dropped).
+    // One bad handler must never take the whole server (all rooms) down.
+    const safeOn = (event, handler) => socket.on(event, (...args) => {
+      try {
+        const result = handler(...args);
+        if (result?.catch) result.catch((error) => console.error(`[ZZUE Activity] ${event}:`, error?.message));
+      } catch (error) {
+        console.error(`[ZZUE Activity] ${event}:`, error?.message);
+        const cb = args[args.length - 1];
+        if (typeof cb === 'function') cb({ ok: false, error: 'Server error' });
+      }
+    });
     const guarded = (event, limit, windowMs, handler) => {
-      socket.on(event, (...args) => {
+      safeOn(event, (...args) => {
         if (!socketAllow(event, limit, windowMs)) {
           const cb = args[args.length - 1];
           if (typeof cb === 'function') cb({ ok: false, error: 'Too many requests' });
@@ -270,8 +281,8 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     });
     guarded('room:start_game', 10, 10000, (_raw, cb) => { const { room, userId } = getCtx(); if (room) { const result = rooms.startGame(room, userId); if (typeof cb === 'function') cb(result); } });
     guarded('room:back_to_lobby', 10, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.backToLobby(room, userId); });
-    socket.on('room:chat', (raw) => { if (!socketAllow('room:chat', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.handleChat(room, userId, p.text); });
-    socket.on('room:reaction', (raw) => { if (!socketAllow('room:reaction', 10, 5000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.sendReaction(room, userId, p.emoji); });
+    safeOn('room:chat', (raw) => { if (!socketAllow('room:chat', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.handleChat(room, userId, p.text); });
+    safeOn('room:reaction', (raw) => { if (!socketAllow('room:reaction', 10, 5000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.sendReaction(room, userId, p.emoji); });
     guarded('draw:choose_word', 10, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.chooseDrawWord(room, userId, int(p.index)); });
     const rejectDraw = (code) => socket.emit('draw:error', { code });
     const isActiveArtist = () => {
@@ -293,7 +304,7 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       socket.data.drawPreviewRate = rate;
       return true;
     };
-    socket.on('draw:preview', (raw) => {
+    safeOn('draw:preview', (raw) => {
       const { room } = getCtx();
       if (!isActiveArtist()) return rejectDraw('not_active_artist');
       if (!previewAllowed()) return rejectDraw('preview_rate_limited');
@@ -301,7 +312,7 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       if (!stroke) return rejectDraw('invalid_stroke');
       socket.to(room.roomId).emit('draw:preview', { ...stroke, id: `${socket.id}-active` });
     });
-    socket.on('draw:stroke', (raw) => {
+    safeOn('draw:stroke', (raw) => {
       if (!socketAllow('draw:stroke', 240, 10000)) return rejectDraw('stroke_rate_limited');
       const { room, userId } = getCtx(); const gs = room?.gameState;
       if (!gs || gs.type !== 'draw-guess' || gs.subPhase !== 'drawing' || gs.artistId !== userId) return rejectDraw('not_active_artist');
@@ -326,20 +337,20 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     guarded('impostor:vote', 20, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorVote(room, userId, p.targetId); });
     guarded('impostor:guess', 20, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorFinalGuess(room, userId, p.guess); });
     guarded('reaction:tap', 60, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.tapReaction(room, userId, typeof p.color === 'string' ? p.color : ''); });
-    socket.on('code:guess', (raw) => { if (!socketAllow('code:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitCodeGuess(room, userId, p.colors); });
-    socket.on('pixel:guess', (raw) => { if (!socketAllow('pixel:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPixelGuess(room, userId, p.text); });
-    socket.on('chain:word', (raw) => { if (!socketAllow('chain:word', 20, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitChainWord(room, userId, p.text); });
-    socket.on('memory:press', (raw) => { if (!socketAllow('memory:press', 30, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.pressMemoryPad(room, userId, p.pad); });
-    socket.on('price:guess', (raw) => { if (!socketAllow('price:guess', 5, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPriceGuess(room, userId, p.value); });
-    socket.on('treasure:dig', (raw) => { if (!socketAllow('treasure:dig', 20, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.digTreasure(room, userId, int(p.index)); });
-    socket.on('who:guess', (raw) => { if (!socketAllow('who:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitWhoGuess(room, userId, p.text); });
+    safeOn('code:guess', (raw) => { if (!socketAllow('code:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitCodeGuess(room, userId, p.colors); });
+    safeOn('pixel:guess', (raw) => { if (!socketAllow('pixel:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPixelGuess(room, userId, p.text); });
+    safeOn('chain:word', (raw) => { if (!socketAllow('chain:word', 20, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitChainWord(room, userId, p.text); });
+    safeOn('memory:press', (raw) => { if (!socketAllow('memory:press', 30, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.pressMemoryPad(room, userId, p.pad); });
+    safeOn('price:guess', (raw) => { if (!socketAllow('price:guess', 5, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPriceGuess(room, userId, p.value); });
+    safeOn('treasure:dig', (raw) => { if (!socketAllow('treasure:dig', 20, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.digTreasure(room, userId, int(p.index)); });
+    safeOn('who:guess', (raw) => { if (!socketAllow('who:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitWhoGuess(room, userId, p.text); });
     guarded('map:reinforce', 60, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.mapReinforce(room, userId, int(p.index), int(p.amount) ?? 1); });
     guarded('map:attack', 60, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.mapAttack(room, userId, int(p.from), int(p.to)); });
     guarded('map:move', 30, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.mapMoveConquest(room, userId, int(p.count)); });
     guarded('map:end_attack', 30, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.mapEndAttack(room, userId); });
     guarded('map:fortify', 30, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.mapFortify(room, userId, int(p.from), int(p.to), int(p.count)); });
     guarded('map:end_turn', 30, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.mapEndTurn(room, userId); });
-    socket.on('disconnect', () => rooms.leaveRoom(socket));
+    safeOn('disconnect', () => rooms.leaveRoom(socket));
   });
 
   if (enableStatic) {

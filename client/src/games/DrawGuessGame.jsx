@@ -48,7 +48,20 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
     setPreviewStroke(null);
     drawingRef.current = false;
     currentStrokeRef.current = null;
-  }, [gs.round, gs.subPhase, gs.strokes]);
+    setGuessText('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gs.round, gs.subPhase]);
+
+  // Merge server strokes without killing the artist's in-progress stroke:
+  // every room broadcast carries a fresh strokes array identity.
+  useEffect(() => {
+    if (!Array.isArray(gs.strokes)) return;
+    setStrokes((prev) => {
+      const known = new Set(prev.map((s) => s.id));
+      const missing = gs.strokes.filter((s) => !known.has(s.id));
+      return missing.length ? [...prev, ...missing] : prev;
+    });
+  }, [gs.strokes]);
 
   useEffect(() => {
     const onStroke = (stroke) => {

@@ -99,11 +99,13 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
           <div className="panel" style={{ padding: 16, textAlign: 'center' }}>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 14, minHeight: 40 }}>
               {[0, 1, 2, 3].map((i) => (
-                <span key={i} style={{
-                  width: 40, height: 40, borderRadius: '50%', display: 'inline-block',
-                  background: picked[i] ? colorOf(picked[i])?.hex : 'rgba(255,255,255,.08)',
-                  border: '2px dashed rgba(255,255,255,.35)',
-                }} />
+                <button key={i} type="button" aria-label={ar(lang) ? 'مسح الخانة' : 'Clear slot'}
+                  onClick={() => { sfx.click(); setPicked((cur) => cur.filter((_, j) => j !== i)); }}
+                  style={{
+                    width: 44, height: 44, borderRadius: '50%', display: 'inline-block', cursor: 'pointer', padding: 0,
+                    background: picked[i] ? colorOf(picked[i])?.hex : 'rgba(255,255,255,.08)',
+                    border: '2px dashed rgba(255,255,255,.35)',
+                  }} />
               ))}
             </div>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
@@ -112,13 +114,19 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
                   style={{
                     width: 48, height: 48, borderRadius: '50%', background: c.hex, cursor: 'pointer',
                     border: picked.includes(c.id) ? '3px solid #fff' : '3px solid transparent',
-                    opacity: picked.includes(c.id) ? 0.45 : 1,
+                    opacity: 1,
                   }} />
               ))}
             </div>
-            <button className="btn btn-primary" disabled={picked.length !== 4} onClick={submit} style={{ padding: '12px 28px' }}>
-              {ar(lang) ? 'جرّب الشفرة 🔓' : 'Try code 🔓'}
-            </button>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button className="btn btn-primary" disabled={picked.length !== 4} onClick={submit} style={{ padding: '12px 28px', minHeight: 48 }}>
+                {ar(lang) ? 'جرّب الشفرة 🔓' : 'Try code 🔓'}
+              </button>
+              <button className="btn btn-ghost" disabled={picked.length === 0}
+                onClick={() => { sfx.click(); setPicked([]); }} style={{ padding: '12px 20px', minHeight: 48 }}>
+                {ar(lang) ? 'مسح' : 'Clear'}
+              </button>
+            </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {[...gs.guesses].reverse().map((g, i) => (
@@ -154,8 +162,9 @@ export function PixelRevealGame({ socket, room, myId, lang, timeLeft }) {
         borderRadius: 20, padding: 28, textAlign: 'center',
         background: gs.modifier?.bg || '#171038', overflow: 'hidden',
       }}>
-        <div style={{
+        <div className="pixel-emoji" style={{
           fontSize: 130, lineHeight: 1.15,
+          '--pixel-blur': `${blur}px`,
           filter: `blur(${blur}px) saturate(1.4)`,
           transform: gs.flip ? 'scaleX(-1)' : 'none',
         }}>{(gs.emoji || '').repeat(gs.sceneCount || 1)}</div>
@@ -186,6 +195,10 @@ export function WordChainGame({ socket, room, myId, lang, timeLeft }) {
   const gs = room.gameState;
   const myTurn = gs.currentPlayerId === myId && gs.subPhase === 'playing';
   const lastWord = gs.chain[gs.chain.length - 1]?.word || '';
+  const needLetter = (() => {
+    const last = lastWord.replace(/[ً-ٰٟ]/g, '').slice(-1);
+    return { 'ء': 'ا', 'ئ': 'ي', 'ؤ': 'و', 'ة': 'ه', 'ى': 'ي' }[last] || last;
+  })();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <TopBar gs={gs} lang={lang}>
@@ -196,7 +209,7 @@ export function WordChainGame({ socket, room, myId, lang, timeLeft }) {
           {gs.subPhase === 'round_end'
             ? (ar(lang) ? 'انتهت السلسلة!' : 'Chain ended!')
             : myTurn
-              ? (ar(lang) ? 'دورك! كلمة تبدأ بآخر حرف من:' : 'Your turn! Start with the last letter of:')
+              ? (ar(lang) ? `دورك! كلمة تبدأ بحرف «${needLetter}» — آخر كلمة:` : `Your turn! Start with “${needLetter}” — last word:`)
               : `${ar(lang) ? 'دور' : 'Turn:'} ${nameOf(room, gs.currentPlayerId)}`}
         </div>
         <div style={{ fontSize: 34, fontWeight: 900, margin: '6px 0' }}>{lastWord}</div>
@@ -334,7 +347,7 @@ export function GuessPriceGame({ socket, room, myId, lang, timeLeft }) {
           numeric
           placeholder={ar(lang) ? 'خمّن السعر بالريال...' : 'Guess the price in SAR...'}
           buttonLabel={ar(lang) ? 'خمّن 💰' : 'Guess 💰'}
-          onSubmit={(text) => socket.emit('price:guess', { value: Number(text.replace(/[^\d]/g, '')) })}
+          onSubmit={(text) => socket.emit('price:guess', { value: Number(text.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d]/g, '')) })}
         />
       )}
       {!reveal && guessed && (

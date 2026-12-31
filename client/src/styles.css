@@ -2417,7 +2417,14 @@ html, body, #root {
   .game-card, .panel, .sidebar, .topbar, .dock-menu, .pill, .chip, .btn, .input, .player-row {
     background-color: #171038 !important; background-image: none !important;
   }
-  .btn-primary, .dock-item.active, .chip.active { background-color: #7c3aed !important; background-image: none !important; }
+  .btn-primary, .dock-item.active, .chip.active, .tab-btn.active { background-color: #7c3aed !important; background-image: none !important; }
+  .btn-success { background-color: #16a34a !important; background-image: none !important; color: #fff !important; }
+  .btn-danger { background-color: #b91c1c !important; background-image: none !important; color: #fff !important; }
+  .pixel-emoji { filter: blur(var(--pixel-blur, 20px)) saturate(1.4) !important; }
+  .players-list { max-height: none !important; overflow: visible !important; }
+  .floating-reactions { bottom: 104px !important; }
+  input, .input { font-size: 16px !important; }
+  .map-actions { position: sticky; bottom: 96px; z-index: 5; }
   .brand-title, .game-card h3 { background: none !important; -webkit-text-fill-color: #fff !important; color: #fff !important; }
 }
 

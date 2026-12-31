@@ -1211,3 +1211,79 @@ test('map turn flow: reinforce must be placed, fortify ends turn', () => {
   assert.equal(room.gameState.subPhase, 'reinforce');
   rooms.clearTimers(room);
 });
+
+test('client TimedGame defines its own nowMs state (regression: every game crashed on start)', () => {
+  const appSource = fs.readFileSync(new URL('../../client/src/App.jsx', import.meta.url), 'utf8');
+  const timedGame = appSource.match(/function TimedGame[\s\S]*?\n}\n/);
+  assert.ok(timedGame, 'TimedGame component exists');
+  assert.match(timedGame[0], /const \[nowMs, setNowMs\] = useState\(/);
+  assert.match(appSource, /class GameErrorBoundary extends React\.Component/);
+});
+
+test('tic-tac-toe rematch works and replaces a ghost seat with a bot', () => {
+  const rooms = manager();
+  rooms.joinRoom(fakeSocket('s1'), { roomId: 'ttt-rematch', user: { id: 'a', name: 'A' } });
+  rooms.joinRoom(fakeSocket('s2'), { roomId: 'ttt-rematch', user: { id: 'b', name: 'B' } });
+  const room = rooms.rooms.get('ttt-rematch');
+  room.phase = 'playing';
+  room.selectedGameId = 'tic-tac-toe';
+  room.gameState = { type: 'tic-tac-toe', size: 3, board: Array(9).fill(null), seats: ['a', 'ghost'], turn: 0, winner: 0, winningLine: [0, 1, 2], matchScores: {}, endsAt: null };
+  room.players.get('a').ready = true;
+  const result = rooms.rematchBoardGame(room, 'a', false);
+  assert.equal(result.ok, true);
+  assert.equal(room.gameState.winner, null);
+  assert.ok(room.players.has(room.gameState.seats[1]));
+  assert.equal(room.players.get(room.gameState.seats[1]).isBot, true);
+  rooms.clearTimers(room);
+});
+
+test('map conquest results points are not doubled', () => {
+  const rooms = manager();
+  const room = setupMapGame(rooms, 'map-points', ['a', 'b']);
+  const gs = room.gameState;
+  gs.territories.forEach((t, i) => { t.ownerId = i < 15 ? 'a' : 'b'; t.armies = 1; });
+  rooms.finishMapConquest(room, 'a', 'conquest');
+  const a = room.lastResults.ranking.find((r) => r.id === 'a');
+  const b = room.lastResults.ranking.find((r) => r.id === 'b');
+  assert.equal(a.matchScore, 15 * 10 + 15 + 200);
+  assert.equal(b.matchScore, 10 + 1);
+  rooms.clearTimers(room);
+});
+
+test('draw secret word typed by spectator or guessed player never reaches chat', () => {
+  const rooms = manager();
+  rooms.joinRoom(fakeSocket('s1'), { roomId: 'draw-leak', user: { id: 'artist', name: 'Artist' } });
+  rooms.joinRoom(fakeSocket('s2'), { roomId: 'draw-leak', user: { id: 'spec', name: 'Spec' } });
+  const room = rooms.rooms.get('draw-leak');
+  room.phase = 'playing';
+  room.selectedGameId = 'draw-guess';
+  room.matchParticipants = new Set(['artist']);
+  room.gameState = { type: 'draw-guess', subPhase: 'drawing', artistId: 'artist', word: { ar: 'تفاحة', en: 'Apple' }, guessedIds: [], roundScores: {}, strokes: [] };
+  rooms.handleChat(room, 'spec', 'تفاحة');
+  assert.equal(room.chat.some((m) => m.text === 'تفاحة'), false);
+  rooms.clearTimers(room);
+});
+
+test('impostor clue and vote lock on first submission', () => {
+  const rooms = manager();
+  const room = rooms.getOrCreateRoom('impostor-lock');
+  room.phase = 'playing';
+  room.matchParticipants = new Set(['a', 'b', 'c']);
+  for (const id of ['a', 'b', 'c']) room.players.set(id, { id, name: id, isBot: false, connected: true, ready: true, score: 0 });
+  room.gameState = { type: 'impostor-word', subPhase: 'clues', round: 1, totalRounds: 1, impostorId: 'c', clues: {}, votes: {}, matchScores: {}, endsAt: null };
+  rooms.submitImpostorClue(room, 'a', 'أول');
+  rooms.submitImpostorClue(room, 'a', 'ثاني');
+  assert.equal(room.gameState.clues.a, 'أول');
+  room.gameState.subPhase = 'voting';
+  rooms.submitImpostorVote(room, 'a', 'b');
+  rooms.submitImpostorVote(room, 'a', 'c');
+  assert.equal(room.gameState.votes.a, 'b');
+  rooms.clearTimers(room);
+});
+
+test('word-chain dead letters ء/ئ map to a playable letter', () => {
+  const rooms = manager();
+  assert.equal(rooms.chainNeedLetter('سماء'), 'ا');
+  assert.equal(rooms.chainNeedLetter('ناشئ'), 'ي');
+  assert.equal(rooms.chainNeedLetter('كتاب'), 'ب');
+});

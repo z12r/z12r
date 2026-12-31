@@ -153,19 +153,23 @@ export class RoomManager {
       if (delay) await new Promise((r) => { const t = setTimeout(r, delay); if (t.unref) t.unref(); });
       try {
         const counted = await this.leaderboard.awardMatchAsync(matchId, ranking);
-        room.matchAwarded = true;
-        if (counted) {
-          room.lastLeaderboardAward = { key, at: Date.now() };
-          room.leaderboardNotice = null;
+        // A new match may have started while the DB write was in flight;
+        // never flag ITS room state as awarded (that ate its points).
+        if (room.currentMatchId === matchId) {
+          room.matchAwarded = true;
+          if (counted) room.leaderboardNotice = null;
         }
+        if (counted) room.lastLeaderboardAward = { key, at: Date.now() };
         return counted;
       } catch (error) {
         lastError = error;
       }
     }
     console.error('[ZZUE Activity] leaderboard award:', lastError?.message);
-    room.leaderboardNotice = { code: 'write_failed', at: Date.now() };
-    if (room.lastResults) room.lastResults.leaderboardNotice = room.leaderboardNotice;
+    if (room.currentMatchId === matchId) {
+      room.leaderboardNotice = { code: 'write_failed', at: Date.now() };
+      if (room.lastResults) room.lastResults.leaderboardNotice = room.leaderboardNotice;
+    }
     if (this.rooms.get(room.roomId) === room) this.broadcastRoom(room);
     return false;
   }
@@ -218,7 +222,7 @@ export class RoomManager {
   schedule(room, fn, ms) {
     const t = setTimeout(() => {
       room.timers = room.timers.filter((x) => x !== t);
-      fn();
+      try { fn(); } catch (error) { console.error('[ZZUE Activity] timer error:', error?.message); }
     }, ms);
     room.timers.push(t);
     return t;
@@ -349,7 +353,31 @@ export class RoomManager {
       disconnectTimer: null,
     };
 
+    // Capture whose turn it is BEFORE this (re)join changes the connected
+    // list; turnIndex alone would hand the turn to the reconnecting player.
+    const gsBefore = room.phase === 'playing' ? room.gameState : null;
+    const chainTurnId = gsBefore?.type === 'word-chain' && gsBefore.order?.length
+      ? gsBefore.order[gsBefore.turnIndex % gsBefore.order.length] : null;
+    const treasureTurnId = gsBefore?.type === 'hidden-treasure' && gsBefore.turnOrder?.length
+      ? gsBefore.turnOrder[gsBefore.turnIndex % gsBefore.turnOrder.length] : null;
     room.players.set(userId, player);
+    if (chainTurnId) {
+      const order = this.getTurnPlayers(room).map((p) => p.id);
+      gsBefore.order = order;
+      const idx = order.indexOf(chainTurnId);
+      if (idx >= 0) gsBefore.turnIndex = idx;
+    }
+    if (treasureTurnId) {
+      const order = this.getTurnPlayers(room).map((p) => p.id);
+      gsBefore.turnOrder = order;
+      const idx = order.indexOf(treasureTurnId);
+      if (idx >= 0) gsBefore.turnIndex = idx;
+    }
+    if (gsBefore?.type === 'memory-sequence' && gsBefore.subPhase === 'input'
+      && (!gsBefore.currentPlayerId || room.players.get(gsBefore.currentPlayerId)?.connected === false)) {
+      this.armMemoryInput(room);
+      this.maybeBotMemory(room);
+    }
     if (existing && room.phase === 'playing' && room.gameState?.type === 'map-conquest'
       && this.mapTurnId(room.gameState) === userId) {
       this.armMapTurnTimer(room, 45000);
@@ -464,6 +492,24 @@ export class RoomManager {
     if (gs.type === 'impostor-word' && gs.impostorId === userId && gs.subPhase === 'impostor_guess') {
       this.finishImpostorRound(room, 'citizens');
     }
+    // Simultaneous games: if everyone still connected has acted, finish
+    // the round now instead of waiting out the full phase timer.
+    const turnIds = this.getTurnPlayers(room).map((p) => p.id);
+    if (turnIds.length) {
+      if (gs.type === 'trivia-clash' && gs.subPhase === 'question'
+        && turnIds.every((id) => gs.answers[id] !== undefined)) this.revealTriviaRound(room);
+      else if (gs.type === 'impostor-word' && gs.subPhase === 'clues') this.checkImpostorCluesDone(room);
+      else if (gs.type === 'impostor-word' && gs.subPhase === 'voting'
+        && turnIds.every((id) => gs.votes[id])) this.resolveImpostorVotes(room);
+      else if (gs.type === 'guess-price' && gs.subPhase === 'playing'
+        && turnIds.every((id) => gs.guesses[id] !== undefined)) this.finishPriceRound(room);
+      else if (gs.type === 'reaction-arena' && gs.subPhase === 'go'
+        && turnIds.every((id) => gs.times[id] !== undefined)) this.finishReactionRound(room);
+      else if (gs.type === 'draw-guess' && gs.subPhase === 'drawing') {
+        const nonArtists = turnIds.filter((id) => id !== gs.artistId);
+        if (nonArtists.length && nonArtists.every((id) => gs.guessedIds.includes(id))) this.finishDrawRound(room);
+      }
+    }
   }
 
   removePlayer(room, userId) {
@@ -532,6 +578,7 @@ export class RoomManager {
       isBot: true,
       connected: true,
     });
+    this.resetReady(room);
     this.broadcastRoom(room);
   }
 
@@ -541,6 +588,7 @@ export class RoomManager {
     for (const [id, p] of room.players.entries()) {
       if (p.isBot) room.players.delete(id);
     }
+    this.resetReady(room);
     this.broadcastRoom(room);
   }
 
@@ -611,6 +659,7 @@ export class RoomManager {
     if (Number.isInteger(partial.drawTime)) next.drawTime = Math.min(90, Math.max(35, partial.drawTime));
     if (typeof partial.withBot === 'boolean') next.withBot = partial.withBot;
     room.settings = next;
+    this.resetReady(room); // changed setup = everyone confirms again
     this.broadcastRoom(room);
   }
 
@@ -691,13 +740,21 @@ export class RoomManager {
           return;
         }
       }
-      // Hide secret word if artist accidentally types it
-      if (userId === gs.artistId) {
-        const norm = normalizeGuess(text);
-        if (norm === normalizeGuess(gs.word.ar) || norm === normalizeGuess(gs.word.en)) {
-          return;
-        }
+      // Anyone else typing the exact word (artist, spectator, already
+      // guessed) must not leak it into chat for players still guessing.
+      if (guessMatches(text, gs.word.ar, gs.word.en)
+        || (gs.word.baseAr && guessMatches(text, gs.word.baseAr, gs.word.baseEn))) {
+        return;
       }
+    }
+    // Same guard for other secret-answer games while a round is live.
+    if (room.phase === 'playing' && room.gameState && room.gameState.subPhase !== 'round_end') {
+      const gs = room.gameState;
+      const secrets = [];
+      if (gs.type === 'impostor-word' && gs.wordObj) secrets.push([gs.wordObj.wordAr, gs.wordObj.wordEn]);
+      if (gs.type === 'pixel-reveal' && gs.scene) secrets.push([gs.scene.ar, gs.scene.en]);
+      if (gs.type === 'who-am-i' && gs.entry) secrets.push([gs.entry.ar, gs.entry.en]);
+      if (secrets.some(([ar, en]) => guessMatches(text, ar, en))) return;
     }
 
     room.chat.push({
@@ -1137,7 +1194,7 @@ export class RoomManager {
     if (!gs || gs.type !== 'impostor-word' || gs.subPhase !== 'clues') return;
     if (!this.canPlay(room, userId)) return;
     const text = typeof clueText === 'string' ? clueText.trim().slice(0, 80) : '';
-    if (!text) return;
+    if (!text || gs.clues[userId]) return; // first clue locks
     gs.clues[userId] = text;
     this.checkImpostorCluesDone(room);
   }
@@ -1180,6 +1237,7 @@ export class RoomManager {
     const gs = room.gameState;
     if (!gs || gs.type !== 'impostor-word' || gs.subPhase !== 'voting') return;
     if (typeof targetId !== 'string' || voterId === targetId || !this.canPlay(room, voterId) || !this.canPlay(room, targetId)) return;
+    if (gs.votes[voterId]) return; // first vote locks
     gs.votes[voterId] = targetId;
 
     const allIds = this.getTurnPlayers(room).map((pl) => pl.id);
@@ -1359,11 +1417,19 @@ export class RoomManager {
     this.clearTimers(room);
     room.matchStartedAt = Date.now();
     this.newMatchId(room);
-    room.matchParticipants = new Set(seats.filter((id) => room.players.has(id)));
-    if (cat.id === 'map-conquest') {
-      // 2-6 players on the map; anyone beyond six spectates this match.
-      room.matchParticipants = new Set([...room.matchParticipants].slice(0, 6));
+    // A seat whose player left/was kicked gets a bot, never a ghost id.
+    for (let i = 0; i < seats.length; i += 1) {
+      if (!room.players.has(seats[i])) {
+        const botId = `bot-${Date.now()}-ttt${i}`;
+        room.players.set(botId, {
+          id: botId, socketId: null, name: 'بوت ذكي', avatar: null,
+          color: AVATAR_COLORS[(room.players.size + 2) % AVATAR_COLORS.length],
+          ready: true, score: 0, isBot: true, connected: true,
+        });
+        seats[i] = botId;
+      }
     }
+    room.matchParticipants = new Set(seats);
     room.matchParticipantInfo = {};
     for (const id of seats) {
       const pl = room.players.get(id);
@@ -1544,10 +1610,13 @@ export class RoomManager {
       const variant = tryMake(makeVariant);
       if (variant) return variant;
     }
-    // Last resort (should not happen): keep generating until unused.
-    const item = tryMake(make) || tryMake(makeVariant || make);
+    // Absolute last resort: recycle the oldest used keys rather than
+    // throwing inside a timer and killing the whole server process.
+    for (const oldest of [...used].slice(0, Math.max(1, Math.floor(used.size / 2)))) used.delete(oldest);
+    const item = tryMake(makeVariant || make) || tryMake(make);
     if (item) return item;
-    throw new Error(`Content exhausted for ${key}`);
+    used.clear();
+    return (makeVariant || make)();
   }
 
   usedSet(room, key) {
@@ -1777,7 +1846,7 @@ export class RoomManager {
     if (!bot?.isBot) return;
     this.schedule(room, () => {
       if (room.gameState !== gs || gs.subPhase !== 'playing') return;
-      const need = normalizeGuess(gs.chain[gs.chain.length - 1].word).slice(-1);
+      const need = this.chainNeedLetter(gs.chain[gs.chain.length - 1].word);
       const roomWords = this.usedSet(room, 'word-chain-words');
       const candidates = [...ARABIC_DICTIONARY].filter(
         (w) => w.startsWith(need) && w.length >= 3 && !gs.usedWords.includes(w) && !roomWords.has(w),
@@ -1795,6 +1864,13 @@ export class RoomManager {
         }
       }
     }, 1800 + Math.random() * 2000);
+  }
+
+  // Letters no Arabic word starts with map to their base letter, so a word
+  // ending in ء/ئ/ؤ (سماء، ماء، شيء) never makes the next turn impossible.
+  chainNeedLetter(word) {
+    const last = normalizeGuess(word).slice(-1);
+    return { 'ء': 'ا', 'ئ': 'ي', 'ؤ': 'و' }[last] || last;
   }
 
   wordChainTurnSeconds(gs) {
@@ -1826,14 +1902,14 @@ export class RoomManager {
     const word = String(raw || '').trim().slice(0, 30);
     const norm = normalizeGuess(word);
     const lastWord = gs.chain[gs.chain.length - 1].word;
-    const need = normalizeGuess(lastWord).slice(-1);
+    const need = this.chainNeedLetter(lastWord);
     const fail = (ar, en) => {
       gs.notice = { userId, ar, en, ts: Date.now() };
       this.broadcastRoom(room);
     };
     if (norm.length < 2) return fail('الكلمة قصيرة مرة، اكتب كلمة من حرفين على الأقل', 'Too short — at least 2 letters');
     if (!isDictionaryWord(word)) return fail('هذه مو كلمة معروفة، اكتب كلمة عربية حقيقية', 'Not a known Arabic word');
-    if (!norm.startsWith(need)) return fail(`لازم تبدأ بحرف «${need}»`, `Must start with “${need}”`);
+    if (this.chainNeedLetter(norm.slice(0, 1) + 'x') !== need && !norm.startsWith(need)) return fail(`لازم تبدأ بحرف «${need}»`, `Must start with “${need}”`);
     if (gs.usedWords.includes(norm) || this.usedSet(room, 'word-chain-words').has(norm)) return fail('هذه الكلمة انقالت قبل في هالغرفة، اختر غيرها', 'Already used in this room — pick another');
     this.usedSet(room, 'word-chain-words').add(norm);
     gs.usedWords.push(norm);
@@ -1909,8 +1985,9 @@ export class RoomManager {
   armMemoryInput(room) {
     const gs = room.gameState;
     const humans = this.getTurnPlayers(room);
-    if (!humans.length) return;
-    gs.currentPlayerId = humans[gs.pressIndex % humans.length].id;
+    // Nobody connected: still arm the fail timer so the game can never
+    // soft-lock with no current player and no timer.
+    gs.currentPlayerId = humans.length ? humans[gs.pressIndex % humans.length].id : null;
     this.clearTimers(room);
     gs.endsAt = Date.now() + 10000;
     this.schedule(room, () => this.failMemory(room), 10000);
@@ -2560,9 +2637,12 @@ export class RoomManager {
       armies: this.mapArmyCount(gs, id),
       eliminations: gs.eliminations[id] || 0,
     }));
-    const ranked = [...stats].sort((a, b) =>
+    // Removed/kicked players cannot win or score from beyond the grave.
+    const eligible = stats.filter((s) => room.players.has(s.id)
+      && (!room.matchParticipants || room.matchParticipants.has(s.id)));
+    const ranked = [...eligible].sort((a, b) =>
       b.territories - a.territories || b.armies - a.armies || b.eliminations - a.eliminations);
-    const winner = winnerId || ranked[0]?.id || null;
+    const winner = (winnerId && ranked.some((s) => s.id === winnerId)) ? winnerId : ranked[0]?.id || null;
     gs.winnerId = winner;
     const matchScores = {};
     for (const s of stats) {
@@ -2571,8 +2651,10 @@ export class RoomManager {
         + s.eliminations * 25
         + (s.id === winner ? 200 : 0);
     }
-    gs.matchScores = matchScores;
-    for (const id of gs.order) this.addScore(room, gs, id, matchScores[id] || 0);
+    // addScore accumulates into gs.matchScores; start from empty or the
+    // results/leaderboard points come out doubled.
+    gs.matchScores = {};
+    for (const s of eligible) this.addScore(room, gs, s.id, matchScores[s.id] || 0);
     // finishGame awards the leaderboard (2+ real humans only, anti-farm
     // cooldown) and resets readiness for the rematch.
     this.finishGame(room, matchScores);

@@ -93,11 +93,13 @@ const REACTIONS = ['🔥', '😂', '👏', '😮', '🎯', '👑', '⚡', '❤�
 
 // Timer ticking lives here so only the game area re-renders every 300ms,
 // not the whole page (lobby/sidebar/topbar stay still while scrolling).
-function TimedGame({ endsAt, phase, children }) {
+function TimedGame({ endsAt, phase, serverOffsetRef, children }) {
+  const serverNow = () => Date.now() + (serverOffsetRef?.current || 0);
+  const [nowMs, setNowMs] = useState(serverNow);
   useEffect(() => {
-    if (!endsAt || endsAt <= Date.now()) return undefined;
-    setNowMs(Date.now());
-    const interval = setInterval(() => setNowMs(Date.now()), 300);
+    if (!endsAt || endsAt <= serverNow()) return undefined;
+    setNowMs(serverNow());
+    const interval = setInterval(() => setNowMs(serverNow()), 300);
     return () => clearInterval(interval);
   }, [endsAt]);
   const timeLeft = endsAt ? Math.max(0, Math.ceil((endsAt - nowMs) / 1000)) : 0;
@@ -110,6 +112,39 @@ function TimedGame({ endsAt, phase, children }) {
     if (timeLeft > 3) lastTickRef.current = 0;
   }, [timeLeft, phase]);
   return children(timeLeft);
+}
+
+// A crash inside one game must never blank the whole Activity:
+// show a recoverable message instead of a white screen.
+class GameErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { crashed: false };
+  }
+  static getDerivedStateFromError() {
+    return { crashed: true };
+  }
+  componentDidCatch(error) {
+    console.error('Game crashed:', error);
+  }
+  render() {
+    if (!this.state.crashed) return this.props.children;
+    const ar = this.props.lang === 'ar';
+    return (
+      <div className="panel" style={{ textAlign: 'center', padding: 24 }}>
+        <div style={{ fontWeight: 900, marginBottom: 8 }}>
+          {ar ? '⚠️ صارت مشكلة في عرض اللعبة' : '⚠️ The game failed to display'}
+        </div>
+        <div style={{ marginBottom: 14, opacity: 0.85 }}>
+          {ar ? 'اضغط إعادة التحميل، وإذا استمرت اقفل الـ Activity وافتحه من جديد.' : 'Tap reload; if it persists, fully close and reopen the Activity.'}
+        </div>
+        <button type="button" className="btn btn-primary" style={{ minHeight: 48, padding: '10px 22px' }}
+          onClick={() => window.location.reload()}>
+          {ar ? 'إعادة التحميل' : 'Reload'}
+        </button>
+      </div>
+    );
+  }
 }
 
 export default function App() {
@@ -125,7 +160,6 @@ export default function App() {
   const [kickedNotice, setKickedNotice] = useState(false);
   const [serverUserId, setServerUserId] = useState(null);
   const [floatingReactions, setFloatingReactions] = useState([]);
-  const [nowMs, setNowMs] = useState(Date.now());
   const [dockSection, setDockSection] = useState('home');
   const [groupNameInput, setGroupNameInput] = useState('');
   const [leaderboard, setLeaderboard] = useState({ entries: [], previousWeek: { entries: [] }, nextReset: null });
@@ -142,6 +176,7 @@ export default function App() {
   const gamesRef = useRef(null);
   const playersRef = useRef(null);
   const chatInputRef = useRef(null);
+  const serverOffsetRef = useRef(0);
 
   const t = TEXT[lang];
 
@@ -242,6 +277,7 @@ export default function App() {
     });
 
     socket.on('room:state', (nextState) => {
+      if (nextState.serverTime) serverOffsetRef.current = nextState.serverTime - Date.now();
       setRoom(nextState);
       setStartError('');
       const current = nextState.players?.find((p) => p.id === (serverUserId || authSession?.user?.id));
@@ -918,7 +954,8 @@ export default function App() {
                   {lang === 'ar' ? 'ما انحسبت بالصدارة — لعب سريع متكرر. العب مباراة كاملة عشان تنحسب.' : 'Not counted on the leaderboard — repeated fast play. Play a full match to count.'}
                 </div>
               )}
-              <TimedGame endsAt={room.gameState.endsAt} phase={room.phase}>{(timeLeft) => (
+              <TimedGame endsAt={room.gameState.endsAt} phase={room.phase} serverOffsetRef={serverOffsetRef}>{(timeLeft) => (
+              <GameErrorBoundary key={room.gameState.type} lang={lang}>
               <Suspense fallback={<div className="panel" style={{ textAlign: 'center', padding: 24 }}>{lang === 'ar' ? 'جارٍ تحميل اللعبة...' : 'Loading game...'}</div>}>
               {room.gameState.type === 'draw-guess' && (
                 <DrawGuessGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
@@ -936,30 +973,31 @@ export default function App() {
                 <ReactionArenaGame socket={socketRef.current} room={room} myId={myId} lang={lang} />
               )}
               {room.gameState.type === 'code-breaker' && (
-                <CodeBreakerGame socket={socketRef.current} room={room} myId={myId} lang={lang} />
+                <CodeBreakerGame key={room.gameState.round || 0} socket={socketRef.current} room={room} myId={myId} lang={lang} />
               )}
               {room.gameState.type === 'pixel-reveal' && (
-                <PixelRevealGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+                <PixelRevealGame key={room.gameState.round || 0} socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               {room.gameState.type === 'word-chain' && (
-                <WordChainGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+                <WordChainGame key={room.gameState.round || 0} socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               {room.gameState.type === 'memory-sequence' && (
-                <MemorySequenceGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+                <MemorySequenceGame key={room.gameState.round || 0} socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               {room.gameState.type === 'guess-price' && (
-                <GuessPriceGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+                <GuessPriceGame key={room.gameState.round || 0} socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               {room.gameState.type === 'who-am-i' && (
-                <WhoAmIGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+                <WhoAmIGame key={room.gameState.round || 0} socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               {room.gameState.type === 'hidden-treasure' && (
-                <HiddenTreasureGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+                <HiddenTreasureGame key={room.gameState.round || 0} socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               {room.gameState.type === 'map-conquest' && (
                 <MapConquestGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               </Suspense>
+              </GameErrorBoundary>
               )}</TimedGame>
             </div>
           ) : room.phase === 'results' && room.lastResults ? (
