@@ -646,26 +646,6 @@ export default function App() {
             </div>
           ) : room.phase === 'lobby' ? (
             <>
-              <div className="hero-banner">
-                <div>
-                  <h1>{t.lobbyTitle}</h1>
-                  <p>{t.lobbySubtitle}</p>
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {isHost && (
-                    <button
-                      className="btn btn-ghost"
-                      onClick={() => {
-                        sfx.click();
-                        socketRef.current?.emit('room:add_bot');
-                      }}
-                    >
-                      <Bot size={16} /> {t.addBot}
-                    </button>
-                  )}
-                </div>
-              </div>
-
               {showLeaderboard && (
                 <div className="panel" style={{ padding: 18 }}>
                   <h2 style={{ fontSize: 20, marginBottom: 4 }}>{t.leaderboardTitle}</h2>
