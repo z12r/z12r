@@ -2395,3 +2395,13 @@ html, body, #root {
   .group-name-form { flex-direction: row !important; }
   .group-name-form input { flex: 1; min-width: 0; }
 }
+
+/* Topbar: title + buttons always one row at top */
+@media (max-width: 900px) {
+  .topbar { flex-wrap: nowrap !important; align-items: center; padding: 8px 10px; gap: 6px; }
+  .brand { flex: 0 1 auto; min-width: 0; }
+  .brand-title { font-size: 13px !important; max-width: 30vw; }
+  .topbar-meta { flex: 0 0 auto; gap: 5px; }
+  .topbar-meta .pill { font-size: 11px; padding: 6px 8px; }
+  .topbar-meta .icon-btn { width: 34px; height: 34px; }
+}
