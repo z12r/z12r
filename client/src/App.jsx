@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import {
   Palette,
@@ -143,6 +143,30 @@ class GameErrorBoundary extends React.Component {
     );
   }
 }
+
+
+// Memoized so dock tab switches / unrelated state changes do not re-render
+// all 12 game cards (visible stutter on weak laptops).
+const GameCard = memo(function GameCard({ game, lang, isHost, featured, wide, playersLabel, selectLabel, onlyHostLabel, onSelect }) {
+  const Icon = GAME_ICONS[game.id] || Sparkles;
+  return (
+    <div className={`game-card ${featured ? 'game-card-featured' : ''} ${wide ? 'game-card-wide' : ''}`} style={{ '--card-accent': game.accent }}>
+      <div className="game-card-top">
+        <div className="game-icon-box" style={{ background: game.accent }}><Icon size={24} /></div>
+        <span className="game-badge">{lang === 'ar' ? game.badgeAr : game.badgeEn}</span>
+      </div>
+      <h3>{lang === 'ar' ? game.titleAr : game.titleEn}</h3>
+      <p>{lang === 'ar' ? game.descAr : game.descEn}</p>
+      <div className="game-meta">
+        <span><Users size={13} style={{ verticalAlign: -2, marginInlineEnd: 4 }} />{game.minPlayers}-{game.maxPlayers} {playersLabel}</span>
+        <span>⏱ {lang === 'ar' ? game.durationAr : game.durationEn}</span>
+      </div>
+      <button className="btn btn-primary" disabled={!isHost} onClick={() => onSelect(game.id)}>
+        <Play size={15} />{isHost ? selectLabel : onlyHostLabel}
+      </button>
+    </div>
+  );
+});
 
 export default function App() {
   const [lang, setLang] = useState('ar');
@@ -424,31 +448,39 @@ export default function App() {
     return room.catalog.filter((g) => g.category === category);
   }, [room?.catalog, category]);
 
+  const onSelectGame = useCallback((gameId) => {
+    sfx.click();
+    socketRef.current?.emit('room:select_game', { gameId });
+  }, []);
+
   const goToSection = (section) => {
+    // Smooth-scrolling over blurred gradient panels stutters badly on weak
+    // devices; jump instantly in lite mode.
+    const behavior = document.documentElement.classList.contains('lite-mode') ? 'auto' : 'smooth';
     setDockSection(section);
     sfx.click();
     if (section === 'leaderboard') {
       setShowLeaderboard(true);
       refreshLeaderboard();
-      document.querySelector('.workspace')?.scrollTo({ top: 0, behavior: 'smooth' });
+      document.querySelector('.workspace')?.scrollTo({ top: 0, behavior });
       return;
     }
     if (section === 'home' || section === 'games') setShowLeaderboard(false);
     if (section === 'home') {
       // On mobile the page scrolls on a different container than the stage,
       // so scroll every scrollable ancestor (and the window) back to the top.
-      stageRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      stageRef.current?.scrollTo({ top: 0, behavior });
       document.querySelectorAll('.app-shell, .workspace, .sidebar').forEach((el) => {
-        el.scrollTo({ top: 0, behavior: 'smooth' });
+        el.scrollTo({ top: 0, behavior });
       });
-      document.scrollingElement?.scrollTo({ top: 0, behavior: 'smooth' });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      document.querySelector('.topbar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.scrollingElement?.scrollTo({ top: 0, behavior });
+      window.scrollTo({ top: 0, behavior });
+      document.querySelector('.topbar')?.scrollIntoView({ behavior, block: 'start' });
     }
-    if (section === 'games') gamesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (section === 'players') playersRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (section === 'games') gamesRef.current?.scrollIntoView({ behavior, block: 'start' });
+    if (section === 'players') playersRef.current?.scrollIntoView({ behavior, block: 'start' });
     if (section === 'chat') {
-      chatInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      chatInputRef.current?.scrollIntoView({ behavior, block: 'center' });
       setTimeout(() => chatInputRef.current?.focus(), 350);
     }
   };
@@ -759,48 +791,13 @@ export default function App() {
 
               {/* Games Cards Grid */}
               <div className="games-grid">
-                {filteredCatalog.map((game, gameIndex) => {
-                  const Icon = GAME_ICONS[game.id] || Sparkles;
-                  return (
-                    <div
-                      key={game.id}
-                      className={`game-card ${category === 'all' && gameIndex === 0 ? 'game-card-featured' : ''} ${category === 'all' && gameIndex === 3 ? 'game-card-wide' : ''}`}
-                      style={{ '--card-accent': game.accent }}
-                    >
-                      <div className="game-card-top">
-                        <div className="game-icon-box" style={{ background: game.accent }}>
-                          <Icon size={24} />
-                        </div>
-                        <span className="game-badge">
-                          {lang === 'ar' ? game.badgeAr : game.badgeEn}
-                        </span>
-                      </div>
-
-                      <h3>{lang === 'ar' ? game.titleAr : game.titleEn}</h3>
-                      <p>{lang === 'ar' ? game.descAr : game.descEn}</p>
-
-                      <div className="game-meta">
-                        <span>
-                          <Users size={13} style={{ verticalAlign: -2, marginInlineEnd: 4 }} />
-                          {game.minPlayers}-{game.maxPlayers} {t.playersLabel}
-                        </span>
-                        <span>⏱ {lang === 'ar' ? game.durationAr : game.durationEn}</span>
-                      </div>
-
-                      <button
-                        className="btn btn-primary"
-                        disabled={!isHost}
-                        onClick={() => {
-                          sfx.click();
-                          socketRef.current?.emit('room:select_game', { gameId: game.id });
-                        }}
-                      >
-                        <Play size={15} />
-                        {isHost ? t.selectGame : t.onlyHostSelect}
-                      </button>
-                    </div>
-                  );
-                })}
+                {filteredCatalog.map((game, gameIndex) => (
+                  <GameCard key={game.id} game={game} lang={lang} isHost={isHost}
+                    featured={category === 'all' && gameIndex === 0}
+                    wide={category === 'all' && gameIndex === 3}
+                    playersLabel={t.playersLabel} selectLabel={t.selectGame}
+                    onlyHostLabel={t.onlyHostSelect} onSelect={onSelectGame} />
+                ))}
               </div>
             </>
           ) : room.phase === 'setup' && selectedGame ? (

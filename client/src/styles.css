@@ -2477,3 +2477,8 @@ html.tab-hidden *, html.tab-hidden *::before, html.tab-hidden *::after {
   }
   .app-shell::before, .app-shell::after { display: none !important; }
 }
+
+/* Lite mode: cheaper card paint on tab switch / scroll */
+html.lite-mode .game-card::before, html.lite-mode .game-card::after { display: none !important; }
+html.lite-mode .btn-primary { background: #6d4bd8 !important; }
+html.lite-mode .game-icon-box { box-shadow: none !important; }
