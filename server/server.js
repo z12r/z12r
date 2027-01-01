@@ -17,7 +17,9 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 const int = (value) => Number.isInteger(value) ? value : null;
 const DRAW_MAX_POINTS = 2000;
 const DRAW_CHUNK_POINTS = 200;
-const DRAW_MAX_STROKES = 1200;
+const DRAW_PREVIEW_MAX_POINTS = 200;
+const DRAW_MAX_STROKES = 600;
+const DRAW_MAX_TOTAL_POINTS = 24000;
 const DRAW_MAX_PAYLOAD_BYTES = 96 * 1024;
 const DRAW_PREVIEW_LIMIT = 30;
 const DRAW_PREVIEW_WINDOW_MS = 1000;
@@ -33,15 +35,15 @@ export function splitDrawStroke(stroke) {
   return chunks;
 }
 
-export function validateDrawStroke(raw) {
-  if (!isObject(raw) || !Array.isArray(raw.points) || raw.points.length < 1 || raw.points.length > DRAW_MAX_POINTS) return null;
+export function validateDrawStroke(raw, maxPoints = DRAW_MAX_POINTS) {
+  if (!isObject(raw) || !Array.isArray(raw.points) || raw.points.length < 1 || raw.points.length > maxPoints) return null;
   const color = typeof raw.color === 'string' && SAFE_DRAW_COLORS.has(raw.color.toLowerCase()) ? raw.color.toLowerCase() : null;
   const size = raw.size;
   if (!color || typeof size !== 'number' || !Number.isFinite(size) || size < 1 || size > 64) return null;
   const points = raw.points.map((point) => {
     if (!isObject(point) || typeof point.x !== 'number' || typeof point.y !== 'number') return null;
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y) || point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) return null;
-    return { x: point.x, y: point.y };
+    return { x: Math.round(point.x * 1000) / 1000, y: Math.round(point.y * 1000) / 1000 };
   });
   if (points.some((point) => point === null)) return null;
   const safeStroke = { color, size, points };
@@ -54,7 +56,21 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = 5000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await fetch(url, { ...options, redirect: 'error', signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Timeout covers headers AND body: a slow-drip body must not hang a
+// request (or hold memory) past the deadline.
+export async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 5000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...options, redirect: 'error', signal: controller.signal });
+    const data = await response.json().catch(() => null);
+    return { response, data };
   } finally {
     clearTimeout(timer);
   }
@@ -62,11 +78,10 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = 5000) {
 
 export async function discordUserFromToken(token) {
   if (typeof token !== 'string' || token.length < 10 || token.length > 4096) return null;
-  const response = await fetchWithTimeout('https://discord.com/api/users/@me', {
+  const { response, data: user } = await fetchJsonWithTimeout('https://discord.com/api/users/@me', {
     headers: { Authorization: `Bearer ${token}` },
-  });
+  }).catch(() => ({ response: { ok: false }, data: null }));
   if (!response.ok) return null;
-  const user = await response.json();
   if (!user || typeof user.id !== 'string' || !user.id) return null;
   return {
     id: user.id,
@@ -197,11 +212,10 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       const clientSecret = process.env.DISCORD_CLIENT_SECRET;
       if (!code) return res.status(400).json({ error: 'Missing authorization code' });
       if (!clientId || !clientSecret) return res.status(500).json({ error: 'Discord OAuth is not configured' });
-      const response = await fetchWithTimeout('https://discord.com/api/oauth2/token', {
+      const { response, data } = await fetchJsonWithTimeout('https://discord.com/api/oauth2/token', {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: 'authorization_code', code }),
       });
-      const data = await response.json();
       if (!response.ok || typeof data.access_token !== 'string') return res.status(response.status || 400).json({ error: 'Discord token exchange failed' });
       return res.json({ access_token: data.access_token });
     } catch (error) {
@@ -223,37 +237,95 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
 
   // Discord's Activity sandbox blocks direct cdn.discordapp.com images,
   // so serve player avatars through our own origin.
+  const avatarCache = new Map(); // key -> {at, status, contentType, buffer}
   app.get(['/api/avatar/:userId/:hash', '/.proxy/api/avatar/:userId/:hash'], httpRateLimit('avatar', 600, 60000), async (req, res) => {
     const { userId, hash } = req.params;
     if (!/^\d{5,25}$/.test(userId) || !/^(a_)?[a-f0-9]{16,64}$/i.test(hash)) {
       return res.status(400).json({ error: 'Invalid avatar' });
     }
-    try {
-      const upstream = await fetchWithTimeout(`https://cdn.discordapp.com/avatars/${userId}/${hash}.png?size=128`);
-      if (!upstream.ok) return res.status(upstream.status).json({ error: 'Avatar not found' });
-      const contentType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-      if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(contentType)) {
-        return res.status(502).json({ error: 'Avatar unavailable' });
-      }
-      const declared = Number(upstream.headers.get('content-length') || 0);
-      if (declared > 512 * 1024) return res.status(502).json({ error: 'Avatar unavailable' });
-      const buffer = Buffer.from(await upstream.arrayBuffer());
-      if (buffer.length > 512 * 1024) return res.status(502).json({ error: 'Avatar unavailable' });
-      res.set('Content-Type', contentType);
+    const cacheKey = `${userId}/${hash}`;
+    const cached = avatarCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < 3600000) {
+      if (!cached.buffer) return res.status(cached.status).json({ error: 'Avatar not found' });
+      res.set('Content-Type', cached.contentType);
       res.set('Cache-Control', 'public, max-age=86400');
-      return res.send(buffer);
+      return res.send(cached.buffer);
+    }
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      let upstream;
+      try {
+        upstream = await fetch(`https://cdn.discordapp.com/avatars/${userId}/${hash}.png?size=128`, { redirect: 'error', signal: controller.signal });
+        if (!upstream.ok) {
+          if (avatarCache.size > 500) avatarCache.clear();
+          avatarCache.set(cacheKey, { at: Date.now(), status: upstream.status, buffer: null });
+          return res.status(upstream.status).json({ error: 'Avatar not found' });
+        }
+        const contentType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+        if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(contentType)) {
+          return res.status(502).json({ error: 'Avatar unavailable' });
+        }
+        const declared = Number(upstream.headers.get('content-length') || 0);
+        if (declared > 512 * 1024) return res.status(502).json({ error: 'Avatar unavailable' });
+        // Stream with a hard cap instead of buffering an unbounded body.
+        const chunks = [];
+        let total = 0;
+        for await (const chunk of upstream.body) {
+          total += chunk.length;
+          if (total > 512 * 1024) { controller.abort(); return res.status(502).json({ error: 'Avatar unavailable' }); }
+          chunks.push(chunk);
+        }
+        const buffer = Buffer.concat(chunks);
+        if (avatarCache.size > 500) avatarCache.clear();
+        avatarCache.set(cacheKey, { at: Date.now(), status: 200, contentType, buffer });
+        res.set('Content-Type', contentType);
+        res.set('Cache-Control', 'public, max-age=86400');
+        return res.send(buffer);
+      } finally {
+        clearTimeout(timer);
+      }
     } catch (error) {
       console.error('[ZZUE Activity] avatar proxy:', error.message);
       return res.status(502).json({ error: 'Avatar unavailable' });
     }
   });
 
-  io.use((_socket, next) => {
+  const connByIp = new Map();
+  const clientIp = (socket) => {
+    const xff = socket.handshake.headers?.['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim().slice(0, 64);
+    return socket.handshake.address || 'unknown';
+  };
+  io.use((socket, next) => {
     if ((io.engine?.clientsCount || 0) >= 2000) return next(new Error('Server full'));
+    const ip = clientIp(socket);
+    const count = connByIp.get(ip) || 0;
+    if (count >= 60) return next(new Error('Too many connections'));
+    connByIp.set(ip, count + 1);
+    socket.data.clientIp = ip;
+    socket.on('disconnect', () => {
+      const c = (connByIp.get(ip) || 1) - 1;
+      if (c <= 0) connByIp.delete(ip); else connByIp.set(ip, c);
+    });
     return next();
   });
   const joinAuthHits = new Map();
   io.on('connection', (socket) => {
+    // Unauthenticated sockets must not squat forever.
+    const joinDeadline = setTimeout(() => { if (!socket.data.roomId) socket.disconnect(true); }, 45000);
+    if (joinDeadline.unref) joinDeadline.unref();
+    socket.on('disconnect', () => clearTimeout(joinDeadline));
+    // Global packet guard (unknown events included).
+    let packetWindowStart = Date.now();
+    let packetCount = 0;
+    socket.use((_packet, next) => {
+      const now = Date.now();
+      if (now - packetWindowStart >= 10000) { packetWindowStart = now; packetCount = 0; }
+      packetCount += 1;
+      if (packetCount > 600) return next(new Error('Too many packets'));
+      return next();
+    });
     const getCtx = () => {
       const { roomId, userId } = socket.data || {};
       if (!roomId || !rooms.rooms.has(roomId) || typeof userId !== 'string') return {};
@@ -300,7 +372,7 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     guarded('room:join', 10, 60000, async (raw, cb) => {
       // Auth attempts hit Discord /users/@me; cap per IP across sockets
       // (generous because Activity traffic shares proxy IPs).
-      const ip = socket.handshake.address || 'unknown';
+      const ip = socket.data.clientIp || socket.handshake.address || 'unknown';
       const nowMs = Date.now();
       const hits = (joinAuthHits.get(ip) || []).filter((t) => nowMs - t < 60000);
       if (hits.length >= 120) return typeof cb === 'function' && cb({ ok: false, error: 'Too many join attempts' });
@@ -311,6 +383,9 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       }
       const input = payload(raw);
       const user = await authenticateJoin(socket, input).catch(() => null);
+      // Disconnected while Discord auth was in flight: joining now would
+      // create a connected ghost host that freezes the room forever.
+      if (!socket.connected) return;
       if (!user) return typeof cb === 'function' && cb({ ok: false, error: 'Discord authentication required' });
       if (socket.data.roomId) rooms.leaveRoom(socket, { immediate: true });
       const result = rooms.joinRoom(socket, { roomId: input.roomId, user });
@@ -376,10 +451,10 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       return true;
     };
     safeOn('draw:preview', (raw) => {
+      if (!previewAllowed()) return; // silent: no error amplification
       const { room } = getCtx();
-      if (!isActiveArtist()) return rejectDraw('not_active_artist');
-      if (!previewAllowed()) return rejectDraw('preview_rate_limited');
-      const stroke = validateDrawStroke(raw);
+      if (!isActiveArtist()) return;
+      const stroke = validateDrawStroke(raw, DRAW_PREVIEW_MAX_POINTS);
       if (!stroke) return rejectDraw('invalid_stroke');
       socket.to(room.roomId).emit('draw:preview', { ...stroke, id: `${socket.id}-active` });
     });
@@ -395,6 +470,11 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
         socket.to(room.roomId).emit('draw:stroke', chunk);
       }
       if (gs.strokes.length > DRAW_MAX_STROKES) gs.strokes = gs.strokes.slice(-DRAW_MAX_STROKES);
+      let totalPoints = gs.strokes.reduce((sum, st) => sum + (st.points?.length || 0), 0);
+      while (totalPoints > DRAW_MAX_TOTAL_POINTS && gs.strokes.length) {
+        totalPoints -= gs.strokes[0].points?.length || 0;
+        gs.strokes.shift();
+      }
       socket.to(room.roomId).emit('draw:preview', { id: `${socket.id}-active`, color: safeStroke.color, size: safeStroke.size, points: [] });
       socket.to(room.roomId).emit('draw:preview_remove', { id: `${socket.id}-active` });
     });
@@ -451,4 +531,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   const port = Number(process.env.PORT || 3001);
   const host = process.env.HOST || '0.0.0.0';
   server.listen(port, host, () => console.log(`ZZUE Activity Server listening on ${host}:${port} (Socket.IO path /socket.io)`));
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.on(signal, () => {
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 5000).unref();
+    });
+  }
 }

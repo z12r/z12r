@@ -1888,3 +1888,80 @@ test('card-match match time: no limit never expires; teams expiry names winner a
   assert.equal(r2.lastResults.teams.winner, 'tie');
   assert.equal(r2.lastResults.endReason, 'time');
 });
+
+test('harsh audit: secret containment vs tatweel/spaces/short/digits and embedded wrong guesses', async () => {
+  const { textContainsSecret, guessMatches } = await import('../gameEngine.js');
+  assert.equal(textContainsSecret('اـلـمـنـسـف', 'منسف', 'mansaf'), true);
+  assert.equal(textContainsSecret('ق ا ر ب', 'قارب', 'boat'), true);
+  assert.equal(textContainsSecret('الكلمة دب', 'دب', 'bear'), true);
+  assert.equal(textContainsSecret('الإجابة ٨٦', '86', '86'), true);
+  assert.equal(guessMatches('قــارب', 'قارب', 'boat'), true);
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'pixel-leak', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  rooms.selectGame(room, '11111', 'pixel-reveal');
+  readyAll(room);
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  const answer = room.gameState.scene.ar;
+  rooms.submitPixelGuess(room, '11111', `هي ${answer} يا جماعة`);
+  assert.equal(room.gameState.wrongGuesses.at(-1).text, '•••');
+  rooms.clearTimers(room);
+});
+
+test('harsh audit: cards mismatch lock survives third-player disconnect; play-again adds bots', async () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'cards-lock', [
+    { id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' },
+  ]);
+  rooms.selectGame(room, 'a', 'card-match');
+  rooms.updateSettings(room, 'a', { cardCount: 8 });
+  readyAll(room);
+  assert.equal(rooms.startGame(room, 'a').ok, true);
+  const gs = room.gameState;
+  const turnId = gs.turnOrder[gs.turnIndex];
+  const i = gs.cards.findIndex((c) => !c.matched);
+  const j = gs.cards.findIndex((c, k) => k !== i && cardIdentityKey(c) !== cardIdentityKey(gs.cards[i]));
+  rooms.flipCard(room, turnId, i);
+  rooms.flipCard(room, turnId, j);
+  assert.equal(gs.lock, true);
+  const third = [...room.players.keys()].find((id) => id !== turnId);
+  rooms.onPlayerUnavailable(room, third);
+  await new Promise((r) => setTimeout(r, 1300));
+  assert.equal(gs.lock, false, 'flip-back timer was not killed');
+  assert.deepEqual(gs.flipped, []);
+  rooms.clearTimers(room);
+
+  const rooms2 = manager();
+  const r2 = roomWith(rooms2, 'again-bots', [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]).room;
+  rooms2.selectGame(r2, 'a', 'impostor-word');
+  readyAll(r2);
+  assert.equal(rooms2.startGame(r2, 'a').ok, true);
+  rooms2.finishGame(r2, {});
+  readyAll(r2);
+  assert.equal(rooms2.startGame(r2, 'a').ok, true, 'play again from results auto-adds bot');
+  rooms2.clearTimers(r2);
+});
+
+test('harsh audit: abandoned card deadline cannot award; draw preview capped', async () => {
+  const awards = [];
+  const rooms = new RoomManager({ to() { return { emit() {} }; } }, {
+    awardMatchAsync: async (id, ranking) => { awards.push({ id, ranking }); return true; },
+  });
+  const { room } = roomWith(rooms, 'cards-abandon', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  rooms.selectGame(room, '11111', 'card-match');
+  rooms.updateSettings(room, '11111', { cardCount: 8, cardTimeSeconds: 60 });
+  readyAll(room);
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  room.gameState.matchScores = { 11111: 50, 22222: 10 };
+  room.gameState.matchEndsAt = Date.now() - 1;
+  rooms.removePlayer(room, '11111');
+  rooms.removePlayer(room, '22222');
+  assert.equal(rooms.rooms.has('cards-abandon'), false);
+  assert.equal(rooms.expireCardMatch(room), false);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(awards.length, 0);
+  const { validateDrawStroke } = await import('../server.js');
+  const pts = Array.from({ length: 201 }, () => ({ x: 0.123456, y: 0.5 }));
+  assert.equal(validateDrawStroke({ color: '#ef4444', size: 4, points: pts }, 200), null);
+  const ok = validateDrawStroke({ color: '#ef4444', size: 4, points: pts.slice(0, 200) }, 200);
+  assert.equal(ok.points[0].x, 0.123);
+});

@@ -98,7 +98,7 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
       ) : (
         <>
           <div className="panel card-match-panel" style={{ padding: 12, textAlign: 'center' }}>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 14, minHeight: 40 }}>
+            <div dir="ltr" style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 14, minHeight: 40 }}>
               {[0, 1, 2, 3].map((i) => (
                 <button key={i} type="button" aria-label={ar(lang) ? 'مسح الخانة' : 'Clear slot'}
                   disabled={gs.spectating} onClick={() => { sfx.click(); setPicked((cur) => cur.filter((_, j) => j !== i)); }}
@@ -109,7 +109,7 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
                   }} />
               ))}
             </div>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
+            <div dir="ltr" style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
               {colors.map((c) => (
                 <button key={c.id} disabled={gs.spectating} onClick={() => toggle(c.id)} aria-label={ar(lang) ? c.ar : c.en}
                   style={{
@@ -132,7 +132,7 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {[...gs.guesses].reverse().map((g, i) => (
               <div key={i} className="player-row" style={{ justifyContent: 'space-between' }}>
-                <span style={{ display: 'flex', gap: 5 }}>{g.colors.map((id, j) => <span key={j}>{dot(id, 24)}</span>)}</span>
+                <span dir="ltr" style={{ display: 'flex', gap: 5 }}>{g.colors.map((id, j) => <span key={j}>{dot(id, 24)}</span>)}</span>
                 <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{nameOf(room, g.by)}</span>
                 <span style={{ fontWeight: 800, fontSize: 13 }}>
                   ✅ {g.exact} &nbsp; 🔄 {g.partial}
@@ -301,7 +301,7 @@ export function MemorySequenceGame({ socket, room, myId, lang, timeLeft }) {
               ? (ar(lang) ? '💥 غلطة! انتهت اللعبة' : '💥 Mistake! Game over')
               : (ar(lang) ? '✅ أحسنتم! المستوى اللي بعده...' : '✅ Nice! Next level...')}
       </TopBar>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, maxWidth: 420, margin: '0 auto', width: '100%' }}>
+      <div dir="ltr" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, maxWidth: 420, margin: '0 auto', width: '100%' }}>
         {MEMORY_PADS.map((pad, i) => (
           <button
             key={i}
@@ -522,6 +522,9 @@ const CardMatchPanel = React.memo(function CardMatchPanel({ socket, room, myId, 
   useEffect(() => {
     if (gs.lastFlip?.result === 'match') sfx.treasure();
   }, [gs.lastFlip?.index, gs.pairsFound]);
+  useEffect(() => {
+    if (gs.pairsFound === 0 && !gs.lastFlip) setMarking(false);
+  }, [gs.pairsFound, gs.lastFlip]);
   const count = gs.cardCount || gs.cards.length;
   // Column count depends ONLY on card count — never on viewport,
   // orientation, or language — so the board is position-for-position

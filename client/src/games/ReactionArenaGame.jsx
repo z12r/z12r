@@ -104,7 +104,7 @@ export default function ReactionArenaGame({ socket, room, myId, lang }) {
         )}
       </button>
 
-      <div className="reaction-color-grid" aria-label={lang === 'ar' ? 'اختر اللون' : 'Choose a color'}>
+      <div dir="ltr" className="reaction-color-grid" aria-label={lang === 'ar' ? 'اختر اللون' : 'Choose a color'}>
         {COLORS.map((color) => (
           <button
             key={color.id}

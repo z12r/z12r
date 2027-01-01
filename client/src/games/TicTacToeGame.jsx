@@ -50,7 +50,7 @@ export default function TicTacToeGame({ socket, room, myId, t, timeLeft }) {
         </div>
       </div>
 
-      <div
+      <div dir="ltr"
         className="ttt-grid"
         style={{
           gridTemplateColumns: `repeat(${gs.size}, minmax(0, 1fr))`,

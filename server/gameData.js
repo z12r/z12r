@@ -890,7 +890,9 @@ export function normalizeGuess(str = '') {
   return String(str)
     .trim()
     .toLowerCase()
-    .replace(/[\u064B-\u065F\u0670]/g, '') // remove Arabic diacritics
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)) // Arabic-Indic digits
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)) // Extended Arabic-Indic
+    .replace(/[\u0640\u064B-\u065F\u0670\u200B-\u200F\uFEFF]/g, '') // tatweel, diacritics, zero-width
     .replace(/[أإآ]/g, 'ا')
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')

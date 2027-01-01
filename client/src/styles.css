@@ -2765,7 +2765,7 @@ button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hove
     min-height: 0 !important;
     overflow: visible !important;
     transform: none !important;
-    direction: rtl !important;
+    direction: inherit !important;
     padding-bottom: 16px !important;
   }
   .stage, .sidebar, .panel, .players-list, .chat-messages,
@@ -2825,7 +2825,7 @@ button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hove
     flex: 1 0 auto; display: block !important;
     height: auto !important; min-height: 0 !important;
     overflow: visible !important; transform: none !important;
-    direction: rtl !important; padding-bottom: 8px !important;
+    direction: inherit !important; padding-bottom: 8px !important;
   }
   .stage, .sidebar, .panel, .players-list, .chat-messages,
   .modal-card, .games-grid, .card-match-panel, .team-columns {

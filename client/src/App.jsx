@@ -97,7 +97,11 @@ function TimedGame({ endsAt, matchEndsAt, phase, serverOffsetRef, children }) {
     const latest = Math.max(endsAt || 0, matchEndsAt || 0);
     if (!latest || latest <= serverNow()) return undefined;
     setNowMs(serverNow());
-    const interval = setInterval(() => setNowMs(serverNow()), 300);
+    const interval = setInterval(() => {
+      const now = serverNow();
+      setNowMs(now);
+      if (now >= latest) clearInterval(interval);
+    }, 300);
     return () => clearInterval(interval);
   }, [endsAt, matchEndsAt]);
   const timeLeft = endsAt ? Math.max(0, Math.ceil((endsAt - nowMs) / 1000)) : 0;
@@ -302,7 +306,15 @@ export default function App() {
       }
     });
 
-    socket.on('room:state', (nextState) => {
+    socket.on('room:state', (rawState) => {
+      if (!rawState || typeof rawState !== 'object') return;
+      const nextState = {
+        ...rawState,
+        players: Array.isArray(rawState.players) ? rawState.players.filter(Boolean) : [],
+        catalog: Array.isArray(rawState.catalog) ? rawState.catalog.filter(Boolean) : [],
+        settings: rawState.settings && typeof rawState.settings === 'object' ? rawState.settings : {},
+        chat: Array.isArray(rawState.chat) ? rawState.chat : [],
+      };
       if (nextState.serverTime) serverOffsetRef.current = nextState.serverTime - Date.now();
       setRoom(nextState);
       setStartError('');
@@ -728,6 +740,7 @@ export default function App() {
       {/* Main Content + Sidebar */}
       <div className="workspace">
         <main className="stage" ref={stageRef}>
+          <GameErrorBoundary lang={lang}>
           {showLeaderboard && room && room.phase !== 'lobby' && (
             <div className="panel lb-panel" style={{ padding: 18 }}>
               <h2 style={{ fontSize: 20, marginBottom: 4 }}>{t.leaderboardTitle}</h2>
@@ -775,6 +788,19 @@ export default function App() {
               )}
 
               {/* Organized Category Tabs */}
+              {me && (
+                <div className="mobile-ready-bar">
+                  {!me.spectator && (
+                    <button type="button" className={`ready-heading-btn ${me.ready ? 'is-ready' : ''}`} aria-pressed={!!me.ready} onClick={toggleReady}>
+                      <CheckCircle2 size={20} /> {me.ready ? t.ready : t.notReady}
+                    </button>
+                  )}
+                  <button type="button" className={`spectator-toggle-btn ${me.spectator ? 'is-spectating' : ''}`} aria-pressed={!!me.spectator}
+                    onClick={() => { sfx.click(); socketRef.current?.emit('room:toggle_spectator'); }}>
+                    {me.spectator || me.lateJoiner ? t.playToggle : t.spectateToggle}
+                  </button>
+                </div>
+              )}
               <div className="tabs-row" ref={gamesRef}>
                 {[
                   { id: 'all', label: `${t.catAll} (${room.catalog.length})` },
@@ -1333,10 +1359,12 @@ export default function App() {
               )}
             </div>
           ) : null}
+          </GameErrorBoundary>
         </main>
 
         {/* Sidebar: players */}
         <aside className="sidebar" ref={playersRef}>
+          <GameErrorBoundary lang={lang}>
           <div className="side-section">
             <div className="side-header players-header">
               <span>{t.playersPanel} ({room?.players?.length || 0})</span>
@@ -1456,7 +1484,7 @@ export default function App() {
                 ))}
             </div>
           </div>
-
+          </GameErrorBoundary>
         </aside>
       </div>
 
