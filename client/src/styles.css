@@ -2827,3 +2827,151 @@ button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hove
     min-height: 100dvh;
   }
 }
+
+/* ---- Mobile NORMAL scrolling (Firas: «زي اي تطبيق اقدر اطلع فوق»):
+   classic iOS-iframe pattern. Document scrolling failed in the Discord
+   webview, inner .workspace scroller trapped upward scroll. Now the app
+   ROOT is position:fixed inset:0 and is the ONLY scroller
+   (overflow-y:scroll + -webkit-overflow-scrolling:touch +
+   touch-action:pan-y); content wrapper is min-height:calc(100% + 1px)
+   so it is always scrollable both directions. No nested scrollers,
+   no overscroll traps (contain only on the root itself).
+   Plus one-screen mobile views (<=700px) so scrolling is rarely needed:
+   dock tabs switch views, games grid 3 compact columns, setup split
+   into إعدادات/التيمات tabs, leaderboard/players compact. ---- */
+.app-scroll-content { display: contents; }
+.setup-mobile-tabs { display: none; }
+@media (max-width: 900px) {
+  html, body, #root {
+    height: 100% !important; min-height: 0 !important;
+    overflow: hidden !important; background: #0a0620 !important;
+  }
+  .app-shell {
+    position: fixed !important; inset: 0 !important;
+    height: auto !important; min-height: 0 !important;
+    display: block !important;
+    overflow-y: scroll !important; overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    overscroll-behavior-y: contain;
+    background: #0a0620 !important;
+  }
+  .app-scroll-content {
+    display: flex !important; flex-direction: column;
+    min-height: calc(100% + 1px);
+  }
+  .workspace {
+    flex: 1 0 auto; display: block !important;
+    height: auto !important; min-height: 0 !important;
+    overflow: visible !important; transform: none !important;
+    direction: rtl !important; padding-bottom: 8px !important;
+  }
+  .stage, .sidebar, .panel, .players-list, .chat-messages,
+  .modal-card, .games-grid, .card-match-panel, .team-columns {
+    overflow: visible !important; max-height: none !important; height: auto !important;
+  }
+  .topbar { position: static !important; flex-shrink: 0; }
+  .dock-menu { position: static !important; transform: none !important; flex-shrink: 0; }
+  .join-screen, .modal-backdrop {
+    position: fixed !important; inset: 0 !important;
+    overflow-y: scroll !important; -webkit-overflow-scrolling: touch;
+    touch-action: pan-y; min-height: 0 !important;
+  }
+}
+@media (max-width: 700px) {
+  /* Compact chrome: topbar + dock leave max room for the view */
+  .app-shell { padding-top: 54px !important; }
+  .topbar { height: 48px; min-height: 48px; margin: 0 8px; padding: 5px 9px; border-radius: 12px; }
+  .brand-logo { width: 30px; height: 30px; font-size: 12px; border-radius: 9px; }
+  .brand-sub { display: none; }
+  .brand-title { font-size: 14px; white-space: nowrap; }
+  .topbar-meta .pill { font-size: 11px; padding: 5px 8px; }
+  .topbar-meta .icon-btn { width: 32px; height: 32px; }
+  .workspace { padding: 8px 8px 4px !important; }
+  .stage { padding: 0 !important; gap: 8px !important; }
+  .dock-menu { margin: 6px 8px calc(6px + env(safe-area-inset-bottom)); padding: 5px; }
+  .dock-item { padding: 6px 4px; font-size: 11.5px; gap: 2px; }
+
+  /* One view at a time */
+  .app-shell.mobile-view-players .stage { display: none !important; }
+  .app-shell:not(.mobile-view-players) .sidebar { display: none !important; }
+  .app-shell.mobile-view-leaderboard.phase-lobby .group-name-form,
+  .app-shell.mobile-view-leaderboard.phase-lobby .waiting-host-banner,
+  .app-shell.mobile-view-leaderboard.phase-lobby .tabs-row,
+  .app-shell.mobile-view-leaderboard.phase-lobby .games-grid { display: none !important; }
+  .app-shell:not(.mobile-view-leaderboard) .lb-panel { display: none !important; }
+  .sidebar { margin-top: 0 !important; border-top: none; padding: 10px; border-radius: 12px; }
+
+  /* Games view: 13 games, 3 compact columns, icon+name, tap card */
+  .group-name-form { height: 40px; margin-bottom: 0; }
+  .group-name-form input { height: 40px; font-size: 13px; }
+  .group-name-form .btn { height: 40px; padding: 0 12px; font-size: 12.5px; white-space: nowrap; }
+  .waiting-host-banner { padding: 8px 10px; font-size: 12px; }
+  .tabs-row { flex-wrap: nowrap !important; gap: 5px; }
+  .tab-btn { flex: 1 1 0; min-width: 0; padding: 7px 2px; font-size: 11.5px; white-space: nowrap; overflow: hidden; }
+  .games-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .games-grid > .game-card,
+  .games-grid > .game-card:last-child:nth-child(odd) {
+    grid-column: span 1 !important;
+    padding: 8px 5px !important; gap: 4px !important;
+    align-items: center; text-align: center; min-height: 0 !important;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .game-card-top { justify-content: center; }
+  .game-card .game-badge, .game-card p, .game-card .game-meta,
+  .game-card .btn-primary { display: none !important; }
+  .game-card .game-icon-box, .game-card-featured .game-icon-box {
+    width: 34px !important; height: 34px !important; border-radius: 10px;
+  }
+  .game-card h3, .game-card-featured h3 {
+    font-size: 12.5px !important; line-height: 1.3; min-height: 32px;
+    display: flex; align-items: center;
+  }
+
+  /* Setup view: compact + إعدادات/التيمات tabs, start always visible */
+  .setup-panel { padding: 12px !important; }
+  .setup-panel h2 { font-size: 18px !important; }
+  .setup-mobile-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .setup-panel.setup-tab-settings .team-panel { display: none !important; }
+  .setup-panel.setup-tab-teams .setup-grid { display: none !important; }
+  .setup-grid { grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
+  .setting-box { padding: 9px; gap: 6px; border-radius: 12px; }
+  .chip { padding: 6px 10px; font-size: 12.5px; min-height: 34px; }
+  .team-panel { margin-bottom: 10px; }
+  .team-member { min-height: 36px; padding: 6px 8px; }
+  .team-hint { font-size: 11.5px; margin-top: 6px; }
+
+  /* Players view: compact rows, ~8 fit */
+  .side-header { margin-bottom: 6px; }
+  .spectator-toggle-btn { min-height: 40px; margin-bottom: 6px; }
+  .ready-summary { padding: 5px 8px; font-size: 12.5px; margin-bottom: 6px; }
+  .players-list { gap: 5px; }
+  .player-row { padding: 5px 8px; gap: 7px; }
+  .avatar { width: 28px; height: 28px; font-size: 12px; }
+  .player-name { font-size: 13px; }
+
+  /* Leaderboard view: top 10 compact, previous week hidden on mobile */
+  .lb-panel { padding: 12px !important; }
+  .lb-panel h2 { font-size: 17px !important; }
+  .lb-sub, .lb-previous { display: none !important; }
+  .lb-panel .player-row { padding: 5px 9px !important; }
+
+  /* Results + game views fit */
+  .results-panel { padding: 12px !important; }
+  .results-panel > svg { width: 28px; height: 28px; margin-bottom: 4px !important; }
+  .results-panel h2 { font-size: 19px !important; margin-bottom: 10px !important; }
+  .results-panel .player-row { padding: 6px 10px !important; }
+  .team-result { padding: 8px 10px; margin-bottom: 10px; font-size: 15px; }
+  .team-score-bar { padding: 7px 10px; font-size: 15px; }
+  .spectate-banner { padding: 8px 10px; }
+  .card-match-grid { --board-chrome: 360px; }
+}
+@media (max-width: 700px) {
+  .results-panel .player-row { padding: 4px 9px !important; }
+  .results-panel .avatar { width: 24px; height: 24px; }
+  .results-panel .btn { min-height: 44px !important; padding: 8px 16px; }
+  .team-result { font-size: 14px; padding: 6px 8px; margin-bottom: 8px; }
+}

@@ -152,7 +152,8 @@ class GameErrorBoundary extends React.Component {
 const GameCard = memo(function GameCard({ game, lang, isHost, featured, wide, playersLabel, selectLabel, onlyHostLabel, onSelect }) {
   const Icon = GAME_ICONS[game.id] || Sparkles;
   return (
-    <div className={`game-card ${featured ? 'game-card-featured' : ''} ${wide ? 'game-card-wide' : ''}`} style={{ '--card-accent': game.accent }}>
+    <div className={`game-card ${featured ? 'game-card-featured' : ''} ${wide ? 'game-card-wide' : ''}`} style={{ '--card-accent': game.accent }}
+      onClick={() => { if (isHost) onSelect(game.id); }}>
       <div className="game-card-top">
         <div className="game-icon-box" style={{ background: game.accent }}><Icon size={24} /></div>
         <span className="game-badge">{lang === 'ar' ? game.badgeAr : game.badgeEn}</span>
@@ -163,7 +164,7 @@ const GameCard = memo(function GameCard({ game, lang, isHost, featured, wide, pl
         <span><Users size={13} style={{ verticalAlign: -2, marginInlineEnd: 4 }} />{game.minPlayers}-{game.maxPlayers} {playersLabel}</span>
         <span>⏱ {lang === 'ar' ? game.durationAr : game.durationEn}</span>
       </div>
-      <button className="btn btn-primary" disabled={!isHost} onClick={() => onSelect(game.id)}>
+      <button className="btn btn-primary" disabled={!isHost} onClick={(e) => { e.stopPropagation(); onSelect(game.id); }}>
         <Play size={15} />{isHost ? selectLabel : onlyHostLabel}
       </button>
     </div>
@@ -190,6 +191,7 @@ export default function App() {
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [customCardCount, setCustomCardCount] = useState('');
+  const [setupTab, setSetupTab] = useState('settings');
   const [cardCountNote, setCardCountNote] = useState('');
   useEffect(() => {
     const onVis = () => document.documentElement.classList.toggle('tab-hidden', document.hidden);
@@ -464,11 +466,27 @@ export default function App() {
     socketRef.current?.emit('room:select_game', { gameId });
   }, []);
 
+  useEffect(() => {
+    if (['setup', 'playing', 'results'].includes(room?.phase)) {
+      setDockSection('games');
+      setShowLeaderboard(false);
+      setSetupTab('settings');
+    }
+  }, [room?.phase]);
+
   const goToSection = (section) => {
     // Mobile: native DOCUMENT scrolling (no inner scroller — it trapped
     // upward scroll in the Discord webview). Desktop: .stage scroller.
     setDockSection(section);
     sfx.click();
+    if (window.innerWidth <= 900) {
+      // Mobile: dock switches VIEWS (one screen each); the fixed
+      // .app-shell root is the only scroller — reset it to top.
+      if (section === 'leaderboard') { setShowLeaderboard(true); refreshLeaderboard(); }
+      if (section === 'home' || section === 'games') setShowLeaderboard(false);
+      document.querySelector('.app-shell')?.scrollTo(0, 0);
+      return;
+    }
     const ws = document.querySelector('.workspace');
     const docScroll = !ws || ['visible', 'clip'].includes(getComputedStyle(ws).overflowY);
     const scroller = docScroll ? null : stageRef.current;
@@ -536,7 +554,7 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell mobile-view-${dockSection} phase-${room?.phase || 'boot'}`}>
       {/* Full-screen welcome experience for browser preview */}
       {session?.needsNamePrompt && (
         <div className="join-screen" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
@@ -674,6 +692,7 @@ export default function App() {
         </div>
       )}
 
+      <div className="app-scroll-content">
       {/* Top Navigation Bar */}
       <header className="topbar">
         <div className="brand">
@@ -740,7 +759,7 @@ export default function App() {
           ) : room.phase === 'lobby' ? (
             <>
               {showLeaderboard && (
-                <div className="panel" style={{ padding: 18 }}>
+                <div className="panel lb-panel" style={{ padding: 18 }}>
                   <h2 style={{ fontSize: 20, marginBottom: 4 }}>{t.leaderboardTitle}</h2>
                   <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 6 }}>{t.leaderboardWeekly}</p>
                   {leaderboard.nextReset && (
@@ -752,10 +771,12 @@ export default function App() {
                       })}
                     </p>
                   )}
-                  <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 14 }}>{t.leaderboardSub}</p>
+                  <p className="lb-sub" style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 14 }}>{t.leaderboardSub}</p>
                   {renderLeaderboardRows(leaderboard.entries, t.leaderboardEmpty)}
-                  <h3 style={{ fontSize: 16, margin: '18px 0 10px' }}>{t.previousChampions}</h3>
-                  {renderLeaderboardRows(leaderboard.previousWeek?.entries || [], t.previousEmpty)}
+                  <div className="lb-previous">
+                    <h3 style={{ fontSize: 16, margin: '18px 0 10px' }}>{t.previousChampions}</h3>
+                    {renderLeaderboardRows(leaderboard.previousWeek?.entries || [], t.previousEmpty)}
+                  </div>
                 </div>
               )}
 
@@ -818,7 +839,7 @@ export default function App() {
               </div>
             </>
           ) : room.phase === 'setup' && selectedGame ? (
-            <div className="panel" style={{ width: 'min(760px, 100%)', margin: '0 auto' }}>
+            <div className={`panel setup-panel setup-tab-${setupTab}`} style={{ width: 'min(760px, 100%)', margin: '0 auto' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, flexWrap: 'wrap', gap: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <div className="game-icon-box" style={{ background: selectedGame.accent }}>
@@ -838,6 +859,21 @@ export default function App() {
                   </button>
                 )}
               </div>
+
+              {teamGame && (
+                <div className="setup-mobile-tabs" role="tablist">
+                  <button type="button" role="tab" aria-selected={setupTab === 'settings'}
+                    className={`tab-btn ${setupTab === 'settings' ? 'active' : ''}`}
+                    onClick={() => { sfx.click(); setSetupTab('settings'); }}>
+                    {lang === 'ar' ? '⚙️ الإعدادات' : '⚙️ Settings'}
+                  </button>
+                  <button type="button" role="tab" aria-selected={setupTab === 'teams'}
+                    className={`tab-btn ${setupTab === 'teams' ? 'active' : ''}`}
+                    onClick={() => { sfx.click(); setSetupTab('teams'); }}>
+                    {lang === 'ar' ? '👥 التيمات' : '👥 Teams'}
+                  </button>
+                </div>
+              )}
 
               <div className="setup-grid">
                 {Array.isArray(selectedGame.roundsOptions) && (
@@ -1371,6 +1407,7 @@ export default function App() {
         ))}
       </nav>
 
+      </div>
       {/* Live Floating Reactions */}
       <div className="floating-reactions">
         {floatingReactions.map((r) => (
