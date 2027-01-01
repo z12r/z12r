@@ -496,18 +496,25 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
     if (gs.lastFlip?.result === 'match') sfx.treasure();
   }, [gs.lastFlip?.index, gs.pairsFound]);
   const count = gs.cardCount || gs.cards.length;
-  // Whole board on ONE screen (even 100 cards), like mobile: landscape
-  // uses more columns/fewer rows; grid width is capped by available
-  // height x board aspect ratio in CSS, so no scrolling either way.
-  const [landscape, setLandscape] = useState(() => window.innerWidth >= 700);
-  useEffect(() => {
-    const onResize = () => setLandscape(window.innerWidth >= 700);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  const cols = landscape
-    ? (count <= 20 ? 10 : count <= 32 ? 8 : count <= 50 ? 10 : count <= 64 ? 16 : 20)
-    : (count <= 20 ? 5 : count <= 32 ? 8 : 10);
+  // Column count depends ONLY on card count — never on viewport,
+  // orientation, or language — so the board is position-for-position
+  // identical for every player/spectator (same index = same row/col
+  // on laptop, mobile, Arabic RTL, and English). Card size scales via
+  // the CSS height cap so the whole board still fits one screen.
+  // Pick the column count whose board aspect ratio is closest to a
+  // compromise between landscape and portrait, penalizing empty slots
+  // in the last row. Deterministic for every count 8-100.
+  const cols = (() => {
+    let best = 5; let bestScore = Infinity;
+    for (let c = 2; c <= Math.min(count, 20); c++) {
+      const r = Math.ceil(count / c);
+      const ratio = (c * (5 / 7)) / r;
+      const waste = c * r - count;
+      const score = Math.abs(Math.log(ratio / 1.35)) + (waste / count) * 0.6;
+      if (score < bestScore) { bestScore = score; best = c; }
+    }
+    return best;
+  })();
   const rows = Math.ceil(count / cols);
   const boardRatio = (cols * (5 / 7)) / rows; // grid width / grid height
   const pairChips = Object.entries(gs.pairsBy || {})
@@ -540,7 +547,7 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
             {pairChips.map((chip) => <span key={chip} className="pill">{chip}</span>)}
           </div>
         )}
-        <div className="card-match-grid" style={{
+        <div className="card-match-grid" dir="ltr" style={{
           gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
           '--cols': cols, '--board-ratio': boardRatio,
         }}>
