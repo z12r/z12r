@@ -1035,7 +1035,7 @@ export default function App() {
               {!allReady && (
                 <div role="status" style={{ textAlign: 'center', fontWeight: 800, color: '#fbbf24', marginBottom: 12 }}>
                   ⏳ {t.waitingReady} ({readyCount}/{connectedHumans.length})
-                  {notReadyNames.length > 0 && <> — {t.notReadyBadge}: {notReadyNames.join(lang === 'ar' ? '، ' : ', ')}</>}
+                  {notReadyNames.length > 0 && <> — {t.notReadyBadge}: {notReadyNames.map((n, i) => <span key={i}>{i > 0 && (lang === 'ar' ? '، ' : ', ')}<bdi>{n}</bdi></span>)}</>}
                 </div>
               )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
@@ -1206,7 +1206,7 @@ export default function App() {
               </div>
 
               <div role="status" style={{ fontWeight: 800, color: allReady ? '#57f287' : '#fbbf24', marginBottom: 14 }}>
-                {allReady ? `✅ ${t.ready} (${readyFraction})` : `⏳ ${t.readyAgain} (${readyFraction})${notReadyNames.length ? ` — ${t.notReadyBadge}: ${notReadyNames.join(lang === 'ar' ? '، ' : ', ')}` : ''}`}
+                {allReady ? `✅ ${t.ready} (${readyFraction})` : `⏳ ${t.readyAgain} (${readyFraction})${notReadyNames.length ? ` — ${t.notReadyBadge}: ${notReadyNames.map((n) => `\u2068${n}\u2069`).join(lang === 'ar' ? '، ' : ', ')}` : ''}`}
               </div>
               {startError && (
                 <div role="alert" style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(237,66,69,0.16)', color: '#fca5a5', fontSize: 13, marginBottom: 14 }}>
