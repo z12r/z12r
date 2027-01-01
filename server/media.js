@@ -213,7 +213,7 @@ export async function cached(key, ttlMs, loader) {
 async function loadMovies(genreId) {
   const genre = MOVIE_GENRES.find((g) => g.id === genreId) || MOVIE_GENRES[0];
   const suffix = genre.appleId ? `/genre=${genre.appleId}` : '';
-  const data = await fetchJson(`https://itunes.apple.com/us/rss/topmovies/limit=50${suffix}/json`);
+  const data = await fetchJson(`https://itunes.apple.com/sa/rss/topmovies/limit=50${suffix}/json`);
   const entries = Array.isArray(data?.feed?.entry) ? data.feed.entry : [];
   const seen = new Set();
   return entries.map(normalizeAppleMovie).filter((m) => m && !seen.has(m.id) && seen.add(m.id));
@@ -251,7 +251,7 @@ export function registerMediaRoutes(app, httpRateLimit) {
     try {
       const items = await cached(`movies:${genre}`, 6 * 3600000, () => loadMovies(genre));
       res.set('Cache-Control', 'public, max-age=1800');
-      return res.json({ ok: true, type: 'movie', genre, source: 'Apple iTunes RSS', items });
+      return res.json({ ok: true, type: 'movie', genre, source: 'Apple iTunes RSS (SA)', items });
     } catch (error) {
       console.error('[ZZUE Activity] media movies:', error.message);
       return res.status(502).json({ ok: false, error: 'Movies unavailable', items: [] });

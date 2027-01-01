@@ -132,6 +132,8 @@ test('media: client section is separate, lazy, movies+series tabs only', () => {
   // No excluded-category tab or label anywhere in the client UI.
   assert.equal(/أنمي|انمي|anime/i.test(media), false);
   assert.equal(/أنمي|انمي/i.test(app), false);
+  const mediaServer = fs.readFileSync(path.join(root, 'server/media.js'), 'utf8');
+  assert.match(mediaServer, /itunes\.apple\.com\/sa\/rss\/topmovies/);
   // Flat design: the media CSS block adds no lag effects.
   const mediaCss = css.slice(css.indexOf('🎬 أفلام ومسلسلات'));
   assert.equal(/backdrop-filter|box-shadow|text-shadow|animation|transition|linear-gradient|radial-gradient/.test(mediaCss), false);

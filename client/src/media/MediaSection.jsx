@@ -98,13 +98,22 @@ export default function MediaSection({ lang, userId, onBack }) {
   const [trailer, setTrailer] = useState(null);
   const [library, setLibrary] = useState(() => loadLibrary(userId));
   const searchSeq = useRef(0);
+  const catalogSeq = useRef(0);
+  const libraryOwnerRef = useRef(userId || 'guest');
 
-  useEffect(() => { setLibrary(loadLibrary(userId)); }, [userId]);
   useEffect(() => {
+    libraryOwnerRef.current = userId || 'guest';
+    setLibrary(loadLibrary(userId));
+  }, [userId]);
+  useEffect(() => {
+    // Never write one user's library under another user's key while the
+    // Discord identity is still resolving.
+    if (libraryOwnerRef.current !== (userId || 'guest')) return;
     try { localStorage.setItem(`zzue_media_v1_${userId || 'guest'}`, JSON.stringify(library)); } catch { /* full/blocked */ }
   }, [library, userId]);
 
   const loadCatalog = useCallback(async (nextTab, nextGenre) => {
+    const seq = ++catalogSeq.current;
     setLoading(true);
     setError('');
     try {
@@ -112,6 +121,7 @@ export default function MediaSection({ lang, userId, onBack }) {
         ? `/api/media/movies?genre=${encodeURIComponent(nextGenre)}`
         : `/api/media/shows${nextGenre && nextGenre !== 'trending' ? `?genre=${encodeURIComponent(nextGenre)}` : ''}`;
       const data = await api(path);
+      if (seq !== catalogSeq.current) return; // a newer tab/genre won
       const items = Array.isArray(data.items) ? data.items : [];
       setCatalog(items);
       if (nextGenre === 'trending' || nextGenre === '') {
@@ -119,9 +129,10 @@ export default function MediaSection({ lang, userId, onBack }) {
         setHeroIndex(0);
       }
     } catch {
+      if (seq !== catalogSeq.current) return;
       setError(tr('تعذّر تحميل الكتالوج الآن، جرّب مرة ثانية.', 'Could not load the catalog, try again.'));
       setCatalog([]);
-    } finally { setLoading(false); }
+    } finally { if (seq === catalogSeq.current) setLoading(false); }
   }, [tr]);
 
   useEffect(() => { loadCatalog(tab, genre); }, [tab, genre, loadCatalog]);
@@ -218,8 +229,13 @@ export default function MediaSection({ lang, userId, onBack }) {
       setTrailer(item);
       return;
     }
-    if (item.watchUrl) window.open(item.watchUrl, '_blank', 'noopener,noreferrer');
-  }, [addContinue]);
+    if (item.watchUrl) {
+      const opened = window.open(item.watchUrl, '_blank', 'noopener,noreferrer');
+      // Discord's webview can block popups: fall back to the detail page,
+      // which carries the same legal link as a tappable anchor.
+      if (!opened) openDetail(item);
+    }
+  }, [addContinue, openDetail]);
 
   const genreLabel = (g) => (ar ? (GENRE_AR[g] || g) : g);
   const metaLine = (item) => [
@@ -289,7 +305,8 @@ export default function MediaSection({ lang, userId, onBack }) {
     const seasonEpisodes = episodes.filter((e) => e.season === currentSeason);
     return (
       <div className="media-section" dir={ar ? 'rtl' : 'ltr'}>
-        <button type="button" className="btn btn-ghost btn-sm media-back" onClick={() => { setSelected(null); setTrailer(null); }}>
+        <button type="button" className="btn btn-ghost btn-sm media-back"
+          onClick={() => { setSelected(null); setTrailer(null); document.querySelector('.app-shell')?.scrollTo(0, 0); window.scrollTo(0, 0); }}>
           {ar ? '→' : '←'} {tr('رجوع للقائمة', 'Back to list')}
         </button>
         <div className="media-detail">
@@ -352,8 +369,9 @@ export default function MediaSection({ lang, userId, onBack }) {
                     {tr('الحلقة', 'Episode')}
                     <select value={entry?.episode || 1}
                       onChange={(e) => addContinue(selected, { episode: Number(e.target.value), progress: 5 })}>
-                      {(seasonEpisodes.length ? seasonEpisodes : [{ number: entry?.episode || 1 }])
-                        .map((e) => <option key={e.number} value={e.number}>{e.number}</option>)}
+                      {[...new Set([...seasonEpisodes.map((e) => e.number), entry?.episode || 1])]
+                        .sort((a, b) => a - b)
+                        .map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
                   </label>
                 </div>
@@ -524,7 +542,12 @@ export default function MediaSection({ lang, userId, onBack }) {
           )}
 
           {renderRow(tr('اختيارات لك', 'Picks for you'), picks)}
-          {renderRow(tr('رائج الآن', 'Trending now'), catalog.slice(0, 20))}
+          {renderRow(
+            (genre === 'trending' || genre === '')
+              ? tr('رائج الآن', 'Trending now')
+              : (genres.find(([id]) => id === genre)?.[ar ? 1 : 2] || tr('حسب النوع', 'By genre')),
+            catalog.slice(0, 20),
+          )}
           {renderRow(tab === 'show' ? tr('الأعلى تقييمًا', 'Top rated') : tr('الأحدث', 'Newest'), secondRow)}
           {library.favorites.filter((f) => f.type === tab).length > 0
             && renderRow(tr('المفضلة ♥', 'Favorites ♥'), library.favorites.filter((f) => f.type === tab))}

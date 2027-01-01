@@ -3050,3 +3050,11 @@ button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hove
   .dock-item { flex-direction: column; gap: 1px; padding: 5px 2px; font-size: 10.5px; line-height: 1.15; text-align: center; }
   .dock-item span { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* Media section scrolling: desktop shell is fixed-height with hidden body
+   overflow, so the section itself is the scroller there. On mobile the
+   fixed .app-shell root stays the ONLY scroller (no nested trap). */
+.media-section { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+@media (max-width: 900px) {
+  .media-section { flex: none; overflow: visible; }
+}
