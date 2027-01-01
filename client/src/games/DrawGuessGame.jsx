@@ -220,7 +220,7 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
               ) : (
                 <span>
                   {lang === 'ar'
-                    ? `التصنيف: ${gs.wordMeta?.catAr} • (${gs.wordMeta?.lengthAr} أحرف) — اكتب تخمينك في الدردشة!`
+                    ? `التصنيف: ${gs.wordMeta?.catAr} • (${gs.wordMeta?.lengthAr} أحرف) — اكتب تخمينك تحت!`
                     : `Category: ${gs.wordMeta?.catEn} • (${gs.wordMeta?.lengthEn} letters) — Type your guess below!`}
                 </span>
               )}

@@ -2601,6 +2601,7 @@ html, body, #root { background: #0a0620; }
 .topbar,.panel,.sidebar,.dock-menu,.modal-card,.hero-banner,.waiting-host-banner { background:#171038 !important; background-image:none !important; }
 .game-card { background:#1b1245 !important; background-image:none !important; }
 .btn-primary,.game-card .btn-primary,.btn-success,.dock-item.active,.spectator-toggle-btn.is-spectating { background-image:none !important; }
+.dock-item.active { background-color:#7c3aed !important; color:#fff !important; }
 .btn-primary,.game-card .btn-primary { background:#6d4bd8 !important; }
 .brand-logo { background:#6d4bd8; }
 .brand-title,.game-card h3 { background:none; color:#fff; -webkit-text-fill-color:#fff; }
@@ -2886,10 +2887,11 @@ button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hove
   /* One view at a time */
   .app-shell.mobile-view-players .stage { display: none !important; }
   .app-shell:not(.mobile-view-players) .sidebar { display: none !important; }
-  .app-shell.mobile-view-leaderboard.phase-lobby  .app-shell.mobile-view-leaderboard.phase-lobby .waiting-host-banner,
+  .app-shell.mobile-view-leaderboard.phase-lobby .waiting-host-banner,
   .app-shell.mobile-view-leaderboard.phase-lobby .tabs-row,
   .app-shell.mobile-view-leaderboard.phase-lobby .games-grid { display: none !important; }
   .app-shell:not(.mobile-view-leaderboard) .lb-panel { display: none !important; }
+  .app-shell.mobile-view-leaderboard .stage > *:not(.lb-panel) { display: none !important; }
   .sidebar { margin-top: 0 !important; border-top: none; padding: 10px; border-radius: 12px; }
 
   /* Games view: 13 games, 3 compact columns, icon+name, tap card */

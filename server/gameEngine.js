@@ -156,6 +156,7 @@ export class RoomManager {
     this.io = io;
     this.rooms = new Map();
     this.leaderboard = leaderboard;
+    this.awardCooldowns = new Map(); // participant-set key -> last award ts (all rooms)
     this.random = typeof options.random === 'function' ? options.random : null;
   }
 
@@ -176,8 +177,8 @@ export class RoomManager {
     const now = Date.now();
     const matchMs = room.matchStartedAt ? now - room.matchStartedAt : 0;
     const legitDuration = matchMs >= LEADERBOARD_MIN_MATCH_MS;
-    if (!legitDuration && room.lastLeaderboardAward && room.lastLeaderboardAward.key === key
-      && now - room.lastLeaderboardAward.at < LEADERBOARD_AWARD_COOLDOWN_MS) {
+    const lastAwardAt = this.awardCooldowns.get(key) || 0;
+    if (!legitDuration && now - lastAwardAt < LEADERBOARD_AWARD_COOLDOWN_MS) {
       room.matchAwarded = true;
       room.leaderboardNotice = { code: 'cooldown', at: now };
       if (room.lastResults) room.lastResults.leaderboardNotice = room.leaderboardNotice;
@@ -198,7 +199,11 @@ export class RoomManager {
           room.matchAwarded = true;
           if (counted) room.leaderboardNotice = null;
         }
-        if (counted) room.lastLeaderboardAward = { key, at: Date.now() };
+        if (counted) {
+          room.lastLeaderboardAward = { key, at: Date.now() };
+          this.awardCooldowns.set(key, Date.now());
+          if (this.awardCooldowns.size > 5000) this.awardCooldowns.clear();
+        }
         return counted;
       } catch (error) {
         lastError = error;
@@ -218,12 +223,14 @@ export class RoomManager {
     const candidate = typeof roomId === 'string' ? roomId.trim() : '';
     const cleanId = (candidate || 'ZZUE-MAIN').slice(0, 64);
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(cleanId)) return null;
+    if (!this.rooms.has(cleanId) && this.rooms.size >= 200) return null;
     if (!this.rooms.has(cleanId)) {
       this.rooms.set(cleanId, {
         roomId: cleanId,
         groupName: '',
         hostId: null,
         players: new Map(),
+        kickedIds: new Set(),
         selectedGameId: 'draw-guess',
         phase: 'lobby', // lobby | setup | playing | results
         settings: {
@@ -455,8 +462,16 @@ export class RoomManager {
 
   readyGate(room, onlyIds = null) {
     // Voluntary spectators sit the match out: they never block the gate.
-    const humans = this.getConnectedHumans(room)
+    let humans = this.getConnectedHumans(room)
       .filter((p) => !p.spectator && !p.lateJoiner && (!onlyIds || onlyIds.includes(p.id)));
+    if (!onlyIds && room.selectedGameId === 'tic-tac-toe') {
+      // Only the first two eligible players get seats; extra humans watch
+      // and must not block the ready gate.
+      const seated = [...room.players.values()]
+        .filter((pl) => pl.isBot || (pl.connected !== false && !pl.spectator && !pl.lateJoiner))
+        .slice(0, 2).map((pl) => pl.id);
+      humans = humans.filter((p) => seated.includes(p.id));
+    }
     const notReady = humans.filter((p) => !p.ready);
     return {
       ok: notReady.length === 0,
@@ -497,6 +512,7 @@ export class RoomManager {
       return { error: 'Invalid room or authenticated user' };
     }
     const userId = user.id.trim().slice(0, 64);
+    if (room.kickedIds?.has(userId)) return { error: 'You were kicked from this room' };
     const existing = room.players.get(userId);
     if (!existing && room.players.size >= 8) return { error: 'Room is full' };
     const color = existing?.color || AVATAR_COLORS[room.players.size % AVATAR_COLORS.length];
@@ -560,6 +576,10 @@ export class RoomManager {
       && (!gsBefore.currentPlayerId || room.players.get(gsBefore.currentPlayerId)?.connected === false)) {
       this.armMemoryInput(room);
       this.maybeBotMemory(room);
+    }
+    if (existing?.socketId && existing.socketId !== socket.id) {
+      const old = this.io.sockets?.sockets?.get(existing.socketId);
+      if (old) { old.leave?.(room.roomId); if (old.data) { old.data.roomId = null; old.data.userId = null; } }
     }
     socket.join(room.roomId);
     socket.data.roomId = room.roomId;
@@ -801,6 +821,8 @@ export class RoomManager {
     if (target.socketId) {
       this.io.to(target.socketId).emit('room:kicked', { roomId: room.roomId });
     }
+    room.kickedIds = room.kickedIds || new Set();
+    room.kickedIds.add(targetId);
     // Kicked mid-match: no results, no leaderboard, no score.
     room.matchParticipants?.delete(targetId);
     if (room.matchParticipantInfo) delete room.matchParticipantInfo[targetId];
@@ -831,7 +853,7 @@ export class RoomManager {
     if (oldHost?.hostTransferTimer) { clearTimeout(oldHost.hostTransferTimer); oldHost.hostTransferTimer = null; }
     room.hostId = targetId;
     target.lateJoiner = false; // host counts in the ready gate like auto-transfer
-    this.addSystemMessage(room, `صار ${target.name} هو المضيف 👑`, `${target.name} is now the host 👑`);
+    this.addSystemMessage(room, `صار ${target.name} هو المضيف`, `${target.name} is now the host`);
     this.broadcastRoom(room);
     return { ok: true };
   }
@@ -946,7 +968,7 @@ export class RoomManager {
 
   handleChat(room, userId, rawText) {
     const p = room.players.get(userId);
-    const text = String(rawText || '').trim().slice(0, 140);
+    const text = (typeof rawText === 'string' ? rawText : '').trim().slice(0, 140);
     if (!p || !text) return;
     if (!this.allowAction(room, userId, 'chat', 6, 10000)) return;
 
@@ -1001,6 +1023,15 @@ export class RoomManager {
       if (gs.type === 'pixel-reveal' && gs.scene) secrets.push([gs.scene.ar, gs.scene.en]);
       if (gs.type === 'who-am-i' && gs.entry) secrets.push([gs.entry.ar, gs.entry.en]);
       if (secrets.some(([ar, en]) => guessMatches(text, ar, en))) return;
+      // Trivia correct option / memory sequence must not leak via chat.
+      if (gs.type === 'trivia-clash' && gs.question) {
+        const correct = gs.question.options?.[gs.question.answerIndex];
+        if (correct && guessMatches(text, correct.ar || correct, correct.en || correct)) return;
+      }
+      if (gs.type === 'memory-sequence' && Array.isArray(gs.sequence) && gs.sequence.length) {
+        const digits = text.replace(/[^0-9]/g, '');
+        if (digits && digits === gs.sequence.join('')) return;
+      }
     }
 
     room.chat.push({
@@ -1079,6 +1110,9 @@ export class RoomManager {
           .slice(0, 2)
           .map((pl) => pl.id),
       );
+      for (const pl of room.players.values()) {
+        if (!pl.isBot && !room.matchParticipants.has(pl.id) && !pl.spectator) pl.lateJoiner = true;
+      }
     }
     room.matchParticipantInfo = {};
     room.matchStartScores = {};
@@ -1661,7 +1695,7 @@ export class RoomManager {
       this.awardLeaderboard(room, gs.seats.filter((id) => !room.matchParticipants || room.matchParticipants.has(id)).map((id) => {
         const p = room.players.get(id) || room.matchParticipantInfo?.[id] || { id, name: 'لاعب', avatar: null, isBot: false };
         return { id: p.id, name: p.name, avatar: p.avatar, isBot: p.isBot, matchScore: gs.matchScores[id] || 0 };
-      }));
+      })).catch((e)=>console.error('[ZZUE] award:',e?.message));
     } else {
       gs.turn = gs.turn === 0 ? 1 : 0;
       this.armTicTacToeTimer(room);
@@ -1886,7 +1920,11 @@ export class RoomManager {
 
   usedSet(room, key) {
     room.usedContent = room.usedContent || {};
-    return room.usedContent[key] || (room.usedContent[key] = new Set());
+    const set = room.usedContent[key] || (room.usedContent[key] = new Set());
+    if (set.size > 6000) { // memory hygiene: drop oldest half
+      let n = 3000; for (const v of set) { set.delete(v); if (--n <= 0) break; }
+    }
+    return set;
   }
 
   addScore(room, gs, userId, pts) {
@@ -2275,6 +2313,7 @@ export class RoomManager {
     const gs = room.gameState;
     if (!gs || gs.type !== 'memory-sequence' || gs.subPhase !== 'input') return;
     if (userId !== gs.currentPlayerId) return;
+    if (typeof pad !== 'number' && typeof pad !== 'string') return;
     const padIndex = Number(pad);
     if (!Number.isInteger(padIndex) || padIndex < 0 || padIndex > 3) return;
     gs.lastPressed = { pad: padIndex, by: userId, ts: Date.now() };
@@ -2357,6 +2396,7 @@ export class RoomManager {
     const gs = room.gameState;
     if (!gs || gs.type !== 'guess-price' || gs.subPhase !== 'playing' || !this.canPlay(room, userId)) return;
     if (gs.guesses[userId] !== undefined) return; // guess is locked once submitted
+    if (typeof raw !== 'number' && typeof raw !== 'string') return;
     const value = Math.round(Number(raw));
     if (!Number.isFinite(value) || value <= 0 || value > 1000000) return;
     gs.guesses[userId] = value;
@@ -2627,7 +2667,7 @@ export class RoomManager {
       cards: layout.map((c) => ({ ...c, matched: false, matchedBy: null })),
       flipped: [], lock: false, pairsFound: 0, pairsBy: {}, markers: {},
       turnOrder: this.getTurnPlayers(room).map((p) => p.id), turnIndex: 0,
-      lastFlip: null, botMemory: {}, matchScores: {}, endsAt: null,
+      lastFlip: null, botMemory: {}, matchScores: {}, endsAt: null, consecutiveTimeouts: 0,
     };
     this.armCardTimer(room);
     this.broadcastRoom(room);
@@ -2651,6 +2691,13 @@ export class RoomManager {
     const turnAtArm = this.cardTurnId(gs);
     this.schedule(room, () => {
       if (room.gameState !== gs || gs.subPhase !== 'playing' || gs.lock) return;
+      gs.consecutiveTimeouts = (gs.consecutiveTimeouts || 0) + 1;
+      // Everyone AFK: end the match with current scores instead of hanging.
+      if (gs.consecutiveTimeouts >= Math.max(6, gs.turnOrder.length * 3)) {
+        gs.flipped = [];
+        this.finishGame(room, gs.matchScores);
+        return;
+      }
       gs.flipped = [];
       gs.lastFlip = { index: null, result: 'timeout', by: turnAtArm };
       const order = this.getTurnPlayers(room).map((p) => p.id);
@@ -2745,6 +2792,7 @@ export class RoomManager {
     if (card.matched || gs.flipped.includes(index)) return;
     if (!this.allowAction(room, userId, 'card-flip', 30, 10000)) return;
 
+    gs.consecutiveTimeouts = 0;
     gs.flipped.push(index);
     if (gs.markers) {
       for (const [markerId, at] of Object.entries(gs.markers)) {
@@ -2849,7 +2897,7 @@ export class RoomManager {
       ranking,
       teams,
     };
-    this.awardLeaderboard(room, ranking);
+    this.awardLeaderboard(room, ranking).catch((e)=>console.error('[ZZUE] award:',e?.message));
     this.resetReady(room); // play again needs everyone ready again
     room.matchParticipants = null;
     room.matchStartScores = null;

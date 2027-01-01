@@ -135,12 +135,15 @@ export function httpRateLimit(bucket, limit, windowMs) {
   };
 }
 
+process.on('unhandledRejection', (e) => console.error('[ZZUE Activity] unhandledRejection:', e?.message));
+
 export function createApp({ enableStatic = true, leaderboard = new Leaderboard() } = {}) {
   const app = express();
   app.set('trust proxy', 1);
   const server = http.createServer(app);
   const io = new SocketIOServer(server, {
     cors: corsOptions,
+    maxHttpBufferSize: 256 * 1024,
     transports: ['websocket', 'polling'],
     // Keep one canonical URL. Proxies should forward /.proxy/socket.io to /socket.io.
     path: '/socket.io',
@@ -222,7 +225,10 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     const getCtx = () => {
       const { roomId, userId } = socket.data || {};
       if (!roomId || !rooms.rooms.has(roomId) || typeof userId !== 'string') return {};
-      return { room: rooms.rooms.get(roomId), userId };
+      const room = rooms.rooms.get(roomId);
+      // A replaced (duplicate) socket must not act as the user anymore.
+      if (room.players.get(userId)?.socketId !== socket.id) return {};
+      return { room, userId };
     };
     const payload = (value) => isObject(value) ? value : {};
     // Per-socket spam guard for chat/reactions/guesses (engine also limits).
@@ -247,7 +253,7 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
           if (typeof cb === 'function') cb({ ok: false, error: 'Too many requests' });
           return;
         }
-        handler(...args);
+        return handler(...args);
       });
     };
     const socketAllow = (action, limit, windowMs) => {

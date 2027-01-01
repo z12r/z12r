@@ -88,7 +88,7 @@ const GAME_ICONS = {
   'card-match': Layers,
 };
 
-const REACTIONS = ['🔥', '😂', '👏', '😮', '🎯', '👑', '⚡', '❤️'];
+const REACTIONS = ['🔥', '😂', '👏', '😮', '🎯', '🏆', '⚡', '❤️'];
 
 // Timer ticking lives here so only the game area re-renders every 300ms,
 // not the whole page (lobby/sidebar/topbar stay still while scrolling).
@@ -172,13 +172,13 @@ const GameCard = memo(function GameCard({ game, lang, isHost, featured, wide, pl
 });
 
 export default function App() {
-  const [lang, setLang] = useState('ar');
+  const [lang, setLang] = useState(() => { try { return localStorage.getItem('zzue_lang') === 'en' ? 'en' : 'ar'; } catch { return 'ar'; } });
+  const toggleLang = () => setLang((l) => { const next = l === 'ar' ? 'en' : 'ar'; try { localStorage.setItem('zzue_lang', next); } catch {} return next; });
   const [muted, setMuted] = useState(() => { try { return localStorage.getItem('zzue_muted') === '1'; } catch { return false; } });
   const [session, setSession] = useState(null);
   const [bootError, setBootError] = useState(null);
   const [room, setRoom] = useState(null);
   const [category, setCategory] = useState('all');
-  const [chatText, setChatText] = useState('');
   const [startError, setStartError] = useState('');
   const [connectionError, setConnectionError] = useState('');
   const [kickedNotice, setKickedNotice] = useState(false);
@@ -203,11 +203,9 @@ export default function App() {
   const [joinRoom, setJoinRoom] = useState('ZZUE-LOBBY');
 
   const socketRef = useRef(null);
-  const chatMessagesRef = useRef(null);
   const stageRef = useRef(null);
   const gamesRef = useRef(null);
   const playersRef = useRef(null);
-  const chatInputRef = useRef(null);
   const serverOffsetRef = useRef(0);
 
   const t = TEXT[lang];
@@ -238,12 +236,6 @@ export default function App() {
       if (socketRef.current) socketRef.current.disconnect();
     };
   }, []);
-
-  useEffect(() => {
-    // Scroll only the chat box, never the page (page pull broke browsing).
-    const el = chatMessagesRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [room?.chat?.length]);
 
   useEffect(() => { sfx.muted = muted; }, [muted]);
 
@@ -369,7 +361,8 @@ export default function App() {
         return;
       }
       throw new Error('no share');
-    } catch {
+    } catch (err) {
+      if (err?.name === 'AbortError') return; // user cancelled share sheet
       try {
         await navigator.clipboard.writeText(url);
         setInviteCopied(true);
@@ -478,7 +471,7 @@ export default function App() {
     // upward scroll in the Discord webview). Desktop: .stage scroller.
     setDockSection(section);
     sfx.click();
-    if (window.innerWidth <= 900) {
+    if (window.innerWidth <= 700) {
       // Mobile: dock switches VIEWS (one screen each); the fixed
       // .app-shell root is the only scroller — reset it to top.
       if (section === 'leaderboard') { setShowLeaderboard(true); refreshLeaderboard(); }
@@ -513,17 +506,6 @@ export default function App() {
     if (section === 'home') scrollTop();
     if (section === 'games') scrollToEl(gamesRef.current);
     if (section === 'players') scrollToEl(playersRef.current);
-    if (section === 'chat') {
-      scrollToEl(chatInputRef.current);
-      setTimeout(() => chatInputRef.current?.focus(), 350);
-    }
-  };
-
-  const handleSendChat = (e) => {
-    e.preventDefault();
-    if (!chatText.trim() || !socketRef.current) return;
-    socketRef.current.emit('room:chat', { text: chatText });
-    setChatText('');
   };
 
   const handleStartGame = () => {
@@ -542,10 +524,10 @@ export default function App() {
       <div className="modal-backdrop">
         <div className="modal-card" style={{ textAlign: 'center' }}>
           <div className="brand-logo" style={{ margin: '0 auto', width: 52, height: 52, fontSize: 20 }}>Z</div>
-          <h2>تعذّر تشغيل مركز الألعاب</h2>
+          <h2>{lang === 'ar' ? 'تعذّر تشغيل قروب العيال' : 'Could not start Party Games Hub'}</h2>
           <p style={{ color: '#fca5a5', fontSize: 13.5, lineHeight: 1.6 }}>{bootError}</p>
           <p style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-            تأكد من ضبط DISCORD_CLIENT_ID و DISCORD_CLIENT_SECRET الخاصين بالبوت في ملف .env.
+            {lang === 'ar' ? 'جرّب تسكّر الـ Activity وتفتحه من جديد.' : 'Try closing and reopening the Activity.'}
           </p>
         </div>
       </div>
@@ -572,7 +554,7 @@ export default function App() {
               </div>
               <div className="join-topbar-right">
                 <span className="join-live-tag"><span /> {lang === 'ar' ? 'غرفتك بانتظارك' : 'YOUR PARTY IS READY'}</span>
-                <span className="join-language-tag"><Globe size={14} /> {lang === 'ar' ? 'AR' : 'EN'}</span>
+                <button type="button" className="join-language-tag" onClick={toggleLang} aria-label={lang === 'ar' ? 'Switch to English' : 'التبديل للعربية'}><Globe size={14} /> {lang === 'ar' ? 'AR' : 'EN'}</button>
               </div>
             </header>
 
@@ -717,7 +699,7 @@ export default function App() {
 
           <button
             className="icon-btn"
-            onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
+            onClick={toggleLang}
             title="Switch Language"
             aria-label={lang === 'ar' ? 'Switch to English' : 'التبديل للعربية'}
           >
@@ -750,6 +732,17 @@ export default function App() {
       {/* Main Content + Sidebar */}
       <div className="workspace">
         <main className="stage" ref={stageRef}>
+          {showLeaderboard && room && room.phase !== 'lobby' && (
+            <div className="panel lb-panel" style={{ padding: 18 }}>
+              <h2 style={{ fontSize: 20, marginBottom: 4 }}>{t.leaderboardTitle}</h2>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 14 }}>{t.leaderboardSub}</p>
+              {renderLeaderboardRows(leaderboard.entries, t.leaderboardEmpty)}
+              <div className="lb-previous">
+                <h3 style={{ fontSize: 16, margin: '18px 0 10px' }}>{t.previousChampions}</h3>
+                {renderLeaderboardRows(leaderboard.previousWeek?.entries || [], t.previousEmpty)}
+              </div>
+            </div>
+          )}
           {!room ? (
             <div className="panel" style={{ textAlign: 'center', margin: 'auto', padding: 36 }}>
               <h3>{kickedNotice ? t.kickedNotice : lang === 'ar' ? 'جارٍ الاتصال بالغرفة...' : 'Connecting to the lobby...'}</h3>
@@ -1048,6 +1041,9 @@ export default function App() {
                 </div>
               )}
 
+              {teamInvalid && setupTab !== 'teams' && (
+                <div role="alert" className="team-warning" style={{ marginBottom: 14 }}>⚠️ {t.teamImbalanced}</div>
+              )}
               {startError && (
                 <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(237,66,69,0.16)', color: '#fca5a5', fontSize: 13, marginBottom: 14 }}>
                   {startError}

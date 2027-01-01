@@ -1662,3 +1662,61 @@ test('team mode pixel-reveal: scoring team earns points, other team earns nothin
   assert.equal(view.teamScores.red, 0);
   rooms.clearTimers(room);
 });
+
+test('audit fixes: kicked player cannot rejoin; duplicate socket invalidated', () => {
+  const rooms = manager();
+  const { room, sockets } = roomWith(rooms, 'audit-kick', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  assert.equal(rooms.kickPlayer(room, '11111', '22222').ok, true);
+  const rejoin = rooms.joinRoom(fakeSocket('s-new'), { roomId: 'audit-kick', user: { id: '22222', name: 'B' } });
+  assert.ok(rejoin.error, 'kicked user blocked from rejoining same room');
+  // Duplicate socket for same user: old socket data cleared.
+  const old = sockets[0];
+  rooms.io.sockets = { sockets: new Map([[old.id, old]]) };
+  rooms.joinRoom(fakeSocket('s-a2'), { roomId: 'audit-kick', user: { id: '11111', name: 'A' } });
+  assert.equal(old.data.roomId, null);
+  assert.equal(room.players.get('11111').socketId, 's-a2');
+});
+
+test('audit fixes: malformed pad/price/chat inputs ignored, trivia answer not leaked via chat', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'audit-types', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  room.phase = 'playing';
+  room.matchParticipants = new Set(['11111', '22222']);
+  room.gameState = { type: 'memory-sequence', subPhase: 'input', sequence: [0, 1], pressIndex: 0, currentPlayerId: '11111', matchScores: {} };
+  rooms.pressMemoryPad(room, '11111', null);
+  rooms.pressMemoryPad(room, '11111', true);
+  assert.equal(room.gameState.pressIndex, 0, 'coerced pad does not press');
+  room.gameState = { type: 'guess-price', subPhase: 'playing', guesses: {}, matchScores: {} };
+  rooms.submitPriceGuess(room, '11111', true);
+  assert.equal(room.gameState.guesses['11111'], undefined, 'boolean price ignored');
+  room.selectedGameId = 'trivia-clash';
+  room.gameState = { type: 'trivia-clash', subPhase: 'question', question: { options: [{ ar: 'الرياض', en: 'Riyadh' }, { ar: 'جدة', en: 'Jeddah' }], answerIndex: 0 }, answers: {}, matchScores: {} };
+  const before = room.chat.length;
+  rooms.handleChat(room, '22222', 'الرياض');
+  assert.equal(room.chat.length, before, 'correct trivia answer blocked from chat');
+  rooms.handleChat(room, '22222', { evil: true });
+  assert.equal(room.chat.length, before, 'object chat ignored');
+});
+
+test('audit fixes: card-match ends when everyone AFK; TTT extra humans do not block ready gate', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'audit-cards', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  rooms.selectGame(room, '11111', 'card-match');
+  rooms.updateSettings(room, '11111', { cardCount: 8 });
+  readyAll(room);
+  let timerFn = null;
+  rooms.schedule = (r, fn) => { timerFn = fn; return 0; };
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  for (let i = 0; i < 10 && room.phase === 'playing'; i += 1) timerFn();
+  assert.equal(room.phase, 'results', 'all-AFK card match reaches results');
+
+  const rooms2 = manager();
+  const r2 = roomWith(rooms2, 'audit-ttt', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }, { id: '33333', name: 'C' }]).room;
+  rooms2.selectGame(r2, '11111', 'tic-tac-toe');
+  r2.players.get('11111').ready = true;
+  r2.players.get('22222').ready = true;
+  assert.equal(rooms2.readyGate(r2).ok, true, 'third human does not block TTT gate');
+  assert.equal(rooms2.startGame(r2, '11111').ok, true);
+  assert.equal(r2.players.get('33333').lateJoiner, true, 'extra human spectates TTT');
+  rooms2.clearTimers(r2);
+});
