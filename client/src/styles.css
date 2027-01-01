@@ -1048,7 +1048,7 @@ html, body, #root {
   height: 68px;
   background: rgba(13, 16, 28, 0.78);
   border-bottom-color: rgba(196, 202, 255, 0.12);
-  backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(10px);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.16);
 }
 
@@ -1186,7 +1186,7 @@ html, body, #root {
 
 .sidebar {
   background: rgba(15, 18, 31, 0.76);
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
 }
 
 .player-row {
@@ -1202,7 +1202,7 @@ html, body, #root {
 
 .modal-backdrop {
   background: rgba(6, 8, 18, 0.72);
-  backdrop-filter: blur(16px) saturate(135%);
+  backdrop-filter: blur(10px);
 }
 
 .modal-card {
@@ -1607,7 +1607,7 @@ select:focus-visible {
   background: linear-gradient(145deg, rgba(32, 34, 58, 0.94), rgba(17, 19, 34, 0.97));
   box-shadow: 0 25px 70px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.075);
   transform: rotate(-2deg);
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(10px);
 }
 
 .join-showcase-head,
@@ -1727,7 +1727,7 @@ select:focus-visible {
   border-radius: 27px;
   background: linear-gradient(150deg, rgba(31, 32, 53, 0.91), rgba(17, 19, 33, 0.97));
   box-shadow: 0 28px 90px rgba(0, 0, 0, 0.46), 0 0 60px rgba(117, 91, 236, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.075);
-  backdrop-filter: blur(20px);
+  backdrop-filter: blur(10px);
   animation: joinPanelIn 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -1961,7 +1961,7 @@ html, body, #root {
   border: 1px solid var(--border);
   border-radius: 20px;
   background: rgba(16, 10, 46, 0.66);
-  backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(10px);
   box-shadow: 0 18px 44px rgba(2, 0, 24, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .brand-logo {
@@ -1992,7 +1992,7 @@ html, body, #root {
   border: 1px solid var(--border);
   border-radius: 24px;
   background: rgba(16, 10, 46, 0.62);
-  backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: blur(10px);
   box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   overflow: hidden;
 }
@@ -2044,7 +2044,7 @@ html, body, #root {
   border-radius: 22px;
   background: linear-gradient(155deg, rgba(46, 32, 104, 0.66), rgba(18, 12, 52, 0.78));
   border-color: var(--border);
-  backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(10px);
   box-shadow: 0 16px 40px rgba(2, 0, 24, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 .game-card::before {
@@ -2104,7 +2104,7 @@ html, body, #root {
   border-radius: 26px;
   background: linear-gradient(155deg, rgba(46, 32, 104, 0.78), rgba(16, 10, 46, 0.92));
   border-color: var(--border);
-  backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: blur(10px);
   box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 .setting-box {
@@ -2117,7 +2117,7 @@ html, body, #root {
   background: rgba(28, 20, 68, 0.66);
   border-color: var(--border);
   border-radius: 18px;
-  backdrop-filter: blur(16px);
+  backdrop-filter: blur(10px);
 }
 .trivia-opt {
   background: rgba(255, 255, 255, 0.045);
@@ -2181,7 +2181,7 @@ html, body, #root {
   border-radius: 999px;
   border: 1px solid rgba(196, 181, 253, 0.32);
   background: rgba(16, 10, 46, 0.78);
-  backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(10px);
   box-shadow: 0 24px 60px rgba(2, 0, 24, 0.62), 0 0 40px rgba(124, 92, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .dock-item {
@@ -2451,3 +2451,29 @@ html, body, #root {
 }
 .spectator-toggle-btn.is-spectating { background: #7c3aed; color: #fff; }
 .mini-tag.spectator-badge { background: #3b2a6b; color: #d8ccff; }
+
+
+/* ---- Performance: weak-device lite mode + reduced motion + hidden tab ---- */
+.game-card { content-visibility: auto; contain-intrinsic-size: auto 190px; }
+html.lite-mode *, html.lite-mode *::before, html.lite-mode *::after {
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: none !important; text-shadow: none !important;
+  animation: none !important; transition: none !important; will-change: auto !important;
+}
+html.lite-mode .app-shell::before, html.lite-mode .app-shell::after,
+html.lite-mode .join-ambient { display: none !important; }
+html.lite-mode .join-showcase-glow { filter: none !important; }
+html.lite-mode .topbar, html.lite-mode .panel, html.lite-mode .game-card,
+html.lite-mode .sidebar, html.lite-mode .dock, html.lite-mode .modal-card {
+  background-color: #171038 !important; background-image: none !important;
+}
+html.tab-hidden *, html.tab-hidden *::before, html.tab-hidden *::after {
+  animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important; transition: none !important;
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  .app-shell::before, .app-shell::after { display: none !important; }
+}

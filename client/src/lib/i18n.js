@@ -1,6 +1,6 @@
 export const TEXT = {
   ar: {
-    brandSub: 'قروب العيال',
+    brandSub: 'ألعاب جماعية مع الأصحاب',
     discordLive: 'متصل عبر Discord',
     browserPreview: 'وضع المعاينة والمتصفح',
     playersOnline: 'لاعبين في الجلسة',

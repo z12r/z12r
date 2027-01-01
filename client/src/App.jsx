@@ -162,6 +162,18 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState({ entries: [], previousWeek: { entries: [] }, nextReset: null });
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
+  // Weak-device lite mode: kill blur/shadows/animations; pause when tab hidden.
+  useEffect(() => {
+    try {
+      const weak = (navigator.hardwareConcurrency || 8) <= 4
+        || (navigator.deviceMemory || 8) <= 4
+        || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.documentElement.classList.toggle('lite-mode', weak);
+    } catch { /* keep full look */ }
+    const onVis = () => document.documentElement.classList.toggle('tab-hidden', document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   // Join modal state (browser preview only)
   const [joinName, setJoinName] = useState('');
@@ -634,10 +646,6 @@ export default function App() {
               <Users size={13} />
               {room.players.length} {t.playersLabel}
             </span>
-          )}
-
-          {room && (
-            <span className="pill pill-room" title={t.roomCode}>{t.roomCode}: {room.roomId}</span>
           )}
 
           <button
