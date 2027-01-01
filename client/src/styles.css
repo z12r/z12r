@@ -2482,3 +2482,35 @@ html.tab-hidden *, html.tab-hidden *::before, html.tab-hidden *::after {
 html.lite-mode .game-card::before, html.lite-mode .game-card::after { display: none !important; }
 html.lite-mode .btn-primary { background: #6d4bd8 !important; }
 html.lite-mode .game-icon-box { box-shadow: none !important; }
+
+/* Results overflow + disabled contrast fix (laptop Discord pane):
+   grid 1fr = minmax(auto,1fr) let the stage's min-content (680/760px
+   panels) blow the column past the viewport; in RTL the overflow clips
+   on the left, cutting the points column. Force shrinkable columns. */
+.workspace { grid-template-columns: minmax(0, 1fr) 322px; }
+.stage { min-width: 0; overflow-x: hidden; }
+.sidebar { min-width: 0; }
+.panel { max-width: 100%; }
+.results-panel { width: min(680px, 100%); }
+.results-row, .player-row { min-width: 0; }
+.results-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.results-points { flex-shrink: 0; white-space: nowrap; }
+.player-info { min-width: 0; }
+@media (min-width: 901px) and (max-width: 1150px) {
+  .workspace { grid-template-columns: minmax(0, 1fr) 272px; gap: 10px; padding: 10px 10px 104px; }
+}
+/* Disabled start/play-again was pale cyan-on-green at 0.55 opacity:
+   keep it clearly readable while still looking disabled. */
+.btn:disabled { opacity: 0.75; }
+.btn-success:disabled {
+  opacity: 1; background: #14532d; background-image: none;
+  color: #d1fae5; box-shadow: none;
+}
+html.lite-mode .btn-success:disabled { background-color: #14532d !important; color: #d1fae5 !important; }
+@media (max-width: 900px) {
+  .btn-success:disabled { background-color: #14532d !important; color: #d1fae5 !important; }
+}
+/* Reaction arena on short landscape (laptop): pad scales with viewport
+   height so color buttons stay above the dock without scrolling. */
+.reaction-pad { min-height: clamp(140px, 32vh, 240px); }
+.reaction-color-btn { min-height: 48px; }

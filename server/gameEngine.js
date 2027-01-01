@@ -831,9 +831,13 @@ export class RoomManager {
       );
     }
     room.matchParticipantInfo = {};
+    room.matchStartScores = {};
     for (const id of room.matchParticipants) {
       const pl = room.players.get(id);
-      if (pl) room.matchParticipantInfo[id] = { id: pl.id, name: pl.name, avatar: pl.avatar, color: pl.color, isBot: pl.isBot };
+      if (pl) {
+        room.matchParticipantInfo[id] = { id: pl.id, name: pl.name, avatar: pl.avatar, color: pl.color, isBot: pl.isBot };
+        room.matchStartScores[id] = pl.score || 0;
+      }
     }
 
     switch (cat.id) {
@@ -1434,6 +1438,8 @@ export class RoomManager {
       }
     }
     room.matchParticipants = new Set(seats);
+    room.matchStartScores = {};
+    for (const id of seats) room.matchStartScores[id] = room.players.get(id)?.score || 0;
     room.matchParticipantInfo = {};
     for (const id of seats) {
       const pl = room.players.get(id);
@@ -2347,6 +2353,17 @@ export class RoomManager {
     const participantIds = room.matchParticipants
       ? [...room.matchParticipants]
       : [...room.players.keys()];
+    // Points invariant: session total = total at match start + match
+    // points, exactly, for humans and bots. Reconcile here so a stale or
+    // double-added score can never make results/list math look wrong.
+    if (room.matchStartScores) {
+      for (const id of participantIds) {
+        const pl = room.players.get(id);
+        if (pl && room.matchStartScores[id] !== undefined) {
+          pl.score = room.matchStartScores[id] + (matchScores[id] || 0);
+        }
+      }
+    }
     const ranking = participantIds
       .map((id) => {
         const p = room.players.get(id) || room.matchParticipantInfo?.[id] || { id, name: 'لاعب', avatar: null, color: '#5865F2', isBot: false, score: 0 };
@@ -2369,6 +2386,7 @@ export class RoomManager {
     this.awardLeaderboard(room, ranking);
     this.resetReady(room); // play again needs everyone ready again
     room.matchParticipants = null;
+    room.matchStartScores = null;
     room.gameState = null;
     this.broadcastRoom(room);
   }

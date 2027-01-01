@@ -1286,3 +1286,46 @@ test('Socket.IO spectate: late joiner and voluntary spectator watch live, action
   await new Promise((resolve) => setTimeout(resolve, 150));
   assert.ok(!f.latestState.gameState.answeredIds.includes('demo:f'), 'voluntary spectator answer rejected');
 });
+
+test('results totals match player-list scores; ready counter excludes spectator/disconnected', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'results-consistency', [
+    { id: 'host1', name: 'Host' }, { id: 'late1', name: 'Late' },
+    { id: 'watch1', name: 'Watcher' }, { id: 'disc1', name: 'Gone' },
+  ]);
+  room.players.set('bot1', { id: 'bot1', socketId: null, name: 'بوت النجم', avatar: null, color: '#fbbf24', ready: true, spectator: false, score: 80, isBot: true, connected: true });
+  room.players.get('host1').score = 155;
+  room.players.get('watch1').spectator = true;
+  room.players.get('disc1').connected = false;
+  room.phase = 'playing';
+  room.matchParticipants = new Set(['host1', 'bot1']); // late joiner + watcher sat out
+  rooms.finishGame(room, { host1: 5, bot1: 0 });
+  const ranking = room.lastResults.ranking;
+  assert.deepEqual(ranking.map((r) => r.id).sort(), ['bot1', 'host1'], 'only participants in results');
+  for (const r of ranking) assert.equal(r.totalScore, room.players.get(r.id).score, 'results total = player-list score');
+  assert.equal(ranking.find((r) => r.id === 'bot1').totalScore, 80, 'bot prior session points kept');
+  // Ready gate (same rule the client counters use): host + late joiner only.
+  let gate = rooms.readyGate(room);
+  assert.equal(gate.total, 2); assert.equal(gate.readyCount, 0);
+  assert.deepEqual(gate.notReadyNames.sort(), ['Host', 'Late']);
+  room.players.get('late1').connected = false; // late joiner leaves: 0/2 -> 0/1
+  gate = rooms.readyGate(room);
+  assert.equal(gate.total, 1);
+  rooms.clearTimers(room);
+  for (const p of room.players.values()) { if (p.disconnectTimer) clearTimeout(p.disconnectTimer); if (p.hostTransferTimer) clearTimeout(p.hostTransferTimer); }
+});
+
+test('points invariant: session total = start total + match points (stale score reconciled)', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'points-math', [{ id: 'host1', name: 'Host' }]);
+  room.players.set('bot1', { id: 'bot1', socketId: null, name: 'بوت', avatar: null, color: '#fff', ready: true, spectator: false, score: 80, isBot: true, connected: true });
+  room.players.get('host1').score = 155; // stale: +100 match points never added
+  room.phase = 'playing';
+  room.matchParticipants = new Set(['host1', 'bot1']);
+  room.matchStartScores = { host1: 155, bot1: 80 };
+  rooms.finishGame(room, { host1: 100, bot1: 65 });
+  assert.equal(room.players.get('host1').score, 255);
+  assert.equal(room.players.get('bot1').score, 145);
+  assert.equal(room.lastResults.ranking.find((r) => r.id === 'host1').totalScore, 255);
+  rooms.clearTimers(room);
+});

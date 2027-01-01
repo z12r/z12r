@@ -420,6 +420,8 @@ export default function App() {
   const readyCount = connectedHumans.filter((p) => p.ready).length;
   const allReady = connectedHumans.length > 0 && readyCount === connectedHumans.length;
   const notReadyNames = connectedHumans.filter((p) => !p.ready).map((p) => p.name);
+  // Single shared ready fraction: results, setup and player list must agree.
+  const readyFraction = `${readyCount}/${connectedHumans.length}`;
   const tttDone = room?.gameState?.type === 'tic-tac-toe' && room.gameState.winner !== null;
   const canToggleReady = !!room && (room.phase !== 'playing' || tttDone);
   const toggleReady = () => {
@@ -801,7 +803,7 @@ export default function App() {
               </div>
             </>
           ) : room.phase === 'setup' && selectedGame ? (
-            <div className="panel" style={{ maxWidth: 760, width: '100%', margin: '0 auto' }}>
+            <div className="panel" style={{ width: 'min(760px, 100%)', margin: '0 auto' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, flexWrap: 'wrap', gap: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <div className="game-icon-box" style={{ background: selectedGame.accent }}>
@@ -918,10 +920,10 @@ export default function App() {
                     disabled={!allReady}
                     onClick={handleStartGame}
                   >
-                    <Play size={17} /> {allReady ? t.startGame : `${t.waitingReady} (${readyCount}/${connectedHumans.length})`}
+                    <Play size={17} /> {allReady ? t.startGame : `${t.waitingReady} (${readyFraction})`}
                   </button>
                 ) : (
-                  <span className="pill">{allReady ? t.waitingHostStart : `${t.waitingReady} (${readyCount}/${connectedHumans.length})`}</span>
+                  <span className="pill">{allReady ? t.waitingHostStart : `${t.waitingReady} (${readyFraction})`}</span>
                 )}
               </div>
             </div>
@@ -1008,7 +1010,7 @@ export default function App() {
               )}</TimedGame>
             </div>
           ) : room.phase === 'results' && room.lastResults ? (
-            <div className="panel" style={{ maxWidth: 680, width: '100%', margin: '0 auto', textAlign: 'center' }}>
+            <div className="panel results-panel" style={{ margin: '0 auto', textAlign: 'center' }}>
               <Trophy size={48} color="#fbbf24" style={{ marginBottom: 10 }} />
               <h2 style={{ fontSize: 24, marginBottom: 18 }}>{t.resultsTitle}</h2>
               {(room.lastResults.leaderboardNotice?.code === 'cooldown' || room.leaderboardNotice?.code === 'cooldown') && (
@@ -1026,7 +1028,7 @@ export default function App() {
                 {room.lastResults.ranking.map((p, idx) => (
                   <div
                     key={p.id}
-                    className="player-row"
+                    className="player-row results-row"
                     style={{
                       padding: '12px 16px',
                       background: idx === 0 ? 'rgba(245,158,11,0.16)' : 'var(--bg-surface)',
@@ -1037,17 +1039,17 @@ export default function App() {
                       {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
                     </span>
                     <PlayerAvatar player={p} />
-                    <div style={{ flex: 1, textAlign: 'start', fontWeight: 800 }}>{p.name}</div>
-                    <div style={{ textAlign: 'end' }}>
+                    <div className="results-name" style={{ flex: 1, textAlign: 'start', fontWeight: 800 }}>{p.name}</div>
+                    <div className="results-points" style={{ textAlign: 'end' }}>
                       <div style={{ fontWeight: 900, color: '#57f287' }}>+{p.matchScore} {t.matchPts}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t.totalPts}: {p.totalScore}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t.totalPts}: {room.players?.find((pl) => pl.id === p.id)?.score ?? p.totalScore}</div>
                     </div>
                   </div>
                 ))}
               </div>
 
               <div role="status" style={{ fontWeight: 800, color: allReady ? '#57f287' : '#fbbf24', marginBottom: 14 }}>
-                {allReady ? `✅ ${t.ready} (${readyCount}/${connectedHumans.length})` : `⏳ ${t.readyAgain} (${readyCount}/${connectedHumans.length})`}
+                {allReady ? `✅ ${t.ready} (${readyFraction})` : `⏳ ${t.readyAgain} (${readyFraction})${notReadyNames.length ? ` — ${t.notReadyBadge}: ${notReadyNames.join(lang === 'ar' ? '، ' : ', ')}` : ''}`}
               </div>
               {startError && (
                 <div role="alert" style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(237,66,69,0.16)', color: '#fca5a5', fontSize: 13, marginBottom: 14 }}>
@@ -1057,7 +1059,7 @@ export default function App() {
               {isHost && (
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                   <button className="btn btn-success" style={{ minHeight: 52 }} disabled={!allReady} onClick={handleStartGame}>
-                    <Play size={16} /> {allReady ? t.playAgain : `${t.waitingReady} (${readyCount}/${connectedHumans.length})`}
+                    <Play size={16} /> {allReady ? t.playAgain : `${t.waitingReady} (${readyFraction})`}
                   </button>
                   <button className="btn btn-ghost" onClick={() => socketRef.current?.emit('room:back_to_lobby')}>
                     {t.chooseAnother}
@@ -1098,8 +1100,8 @@ export default function App() {
             {canToggleReady && connectedHumans.length > 0 && (
               <div role="status" className={`ready-summary ${allReady ? 'all-ready' : ''}`}>
                 {allReady
-                  ? `✅ ${lang === 'ar' ? 'الكل جاهز' : 'Everyone is ready'} (${readyCount}/${connectedHumans.length})`
-                  : `⏳ ${t.waitingReady} (${readyCount}/${connectedHumans.length})`}
+                  ? `✅ ${lang === 'ar' ? 'الكل جاهز' : 'Everyone is ready'} (${readyFraction})`
+                  : `⏳ ${t.waitingReady} (${readyFraction})`}
               </div>
             )}
             <div className="players-list">
@@ -1118,6 +1120,9 @@ export default function App() {
                           </span>
                         )}
                         {p.isBot && <span className="mini-tag bot">{t.botBadge}</span>}
+                        {!p.isBot && room.phase === 'results' && room.lastResults && !room.lastResults.ranking.some((r) => r.id === p.id) && (
+                          <span className="mini-tag spectator-badge">{t.lateBadge}</span>
+                        )}
                         {p.connected === false ? (
                           <span className="mini-tag disconnected">{t.disconnectedBadge}</span>
                         ) : p.spectator ? (
