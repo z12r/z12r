@@ -2603,7 +2603,7 @@ html, body, #root { background: #0a0620; }
 .btn-primary,.game-card .btn-primary,.btn-success,.dock-item.active,.spectator-toggle-btn.is-spectating { background-image:none !important; }
 .btn-primary,.game-card .btn-primary { background:#6d4bd8 !important; }
 .brand-logo { background:#6d4bd8; }
-.brand-title,.game-card h3 { background:none; -webkit-text-fill-color:currentColor; }
+.brand-title,.game-card h3 { background:none; color:#fff; -webkit-text-fill-color:#fff; }
 button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hover { transform:none; }
 
 /* ---- Team mode (وضع التيمات): flat colors only, no lag effects ---- */
@@ -2961,4 +2961,13 @@ button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hove
   .results-panel .avatar { width: 24px; height: 24px; }
   .results-panel .btn { min-height: 44px !important; padding: 8px 16px; }
   .team-result { font-size: 14px; padding: 6px 8px; margin-bottom: 8px; }
+}
+
+/* Desktop topbar: brand title fully visible above subtitle (flat UI) */
+@media (min-width: 701px) {
+  .topbar { height: auto; min-height: 64px; padding-top: 8px; padding-bottom: 8px; overflow: visible; flex-wrap: nowrap; }
+  .brand { min-width: 0; flex: 0 1 auto; }
+  .brand > div { min-width: 0; }
+  .brand-title { color: #fff; -webkit-text-fill-color: #fff; background: none; font-size: 16px; line-height: 1.35; white-space: nowrap; overflow: visible; max-width: none; }
+  .brand-sub { display: block; font-size: 11px; line-height: 1.35; white-space: nowrap; }
 }
