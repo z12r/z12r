@@ -493,7 +493,6 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
   const [marking, setMarking] = useState(false);
   const canMark = !gs.spectating && gs.subPhase === 'playing';
   const markers = gs.markers || {};
-  const myMarker = markers[myId];
   const reveal = gs.subPhase === 'round_end';
   const myTurn = gs.turnId === myId && !reveal && !gs.spectating && !gs.lock;
   useEffect(() => {
@@ -557,19 +556,9 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
             >
               {ar(lang) ? '👉 تأشير' : '👉 Mark'}
             </button>
-            {myMarker !== undefined && (
-              <button
-                type="button"
-                className="btn btn-ghost"
-                style={{ padding: '6px 14px', fontSize: 13 }}
-                onClick={() => { sfx.click(); socket.emit('cards:mark', { index: null }); }}
-              >
-                {ar(lang) ? 'إزالة التأشير' : 'Clear mark'}
-              </button>
-            )}
             <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
               {marking
-                ? (ar(lang) ? 'اضغط كرتاً مقلوباً عشان تأشّر عليه لخويك' : 'Tap a face-down card to point it out to your teammate')
+                ? (ar(lang) ? 'اضغط كرتاً مقلوباً عشان تأشّر عليه لخويك، واضغطه مرة ثانية عشان يروح التأشير' : 'Tap a face-down card to point it out to your teammate; tap it again to remove the mark')
                 : (ar(lang) ? 'أشّر على كرت عشان خويك يعرف أي كرت يختار' : 'Mark a card so your teammate knows which to pick')}
             </span>
           </div>
