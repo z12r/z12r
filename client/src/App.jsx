@@ -191,14 +191,7 @@ export default function App() {
   const [inviteCopied, setInviteCopied] = useState(false);
   const [customCardCount, setCustomCardCount] = useState('');
   const [cardCountNote, setCardCountNote] = useState('');
-  // Weak-device lite mode: kill blur/shadows/animations; pause when tab hidden.
   useEffect(() => {
-    try {
-      const weak = (navigator.hardwareConcurrency || 8) <= 4
-        || (navigator.deviceMemory || 8) <= 4
-        || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      document.documentElement.classList.toggle('lite-mode', weak);
-    } catch { /* keep full look */ }
     const onVis = () => document.documentElement.classList.toggle('tab-hidden', document.hidden);
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
@@ -463,7 +456,7 @@ export default function App() {
   const goToSection = (section) => {
     // Smooth-scrolling over blurred gradient panels stutters badly on weak
     // devices; jump instantly in lite mode.
-    const behavior = document.documentElement.classList.contains('lite-mode') ? 'auto' : 'smooth';
+    const behavior = 'auto'; // instant: smooth scroll smears on weak GPUs
     setDockSection(section);
     sfx.click();
     if (section === 'leaderboard') {
