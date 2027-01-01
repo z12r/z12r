@@ -836,13 +836,6 @@ export class RoomManager {
     return { ok: true };
   }
 
-  setGroupName(room, requesterId, name) {
-    if (room.hostId !== requesterId) return;
-    if (typeof name !== 'string') return;
-    room.groupName = name.replace(/\s+/g, ' ').trim().slice(0, 30);
-    this.broadcastRoom(room);
-  }
-
   selectGame(room, requesterId, gameId) {
     if (room.hostId !== requesterId) return;
     // Phase guard: never change the game mid-match. Host returns to the
@@ -3159,7 +3152,7 @@ export class RoomManager {
       if (!p.socketId) continue;
       this.io.to(p.socketId).emit('room:state', {
         roomId: room.roomId,
-        groupName: room.groupName || '',
+        groupName: '',
         hostId: room.hostId,
         phase: room.phase,
         selectedGameId: room.selectedGameId,

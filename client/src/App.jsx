@@ -186,7 +186,6 @@ export default function App() {
   const [serverUserId, setServerUserId] = useState(null);
   const [floatingReactions, setFloatingReactions] = useState([]);
   const [dockSection, setDockSection] = useState('home');
-  const [groupNameInput, setGroupNameInput] = useState('');
   const [leaderboard, setLeaderboard] = useState({ entries: [], previousWeek: { entries: [] }, nextReset: null });
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
@@ -445,7 +444,7 @@ export default function App() {
   useEffect(() => {
     if (!session?.discordSdk || !room) return;
     const gameName = selectedGame ? (lang === 'ar' ? selectedGame.titleAr : selectedGame.titleEn) : '';
-    const group = room.groupName || 'قروب العيال';
+    const group = 'قروب العيال';
     if (room.phase === 'playing' && gameName) {
       updateDiscordPresence(session.discordSdk, `يلعب ${gameName}`, group);
     } else if ((room.phase === 'setup' || room.phase === 'results') && gameName) {
@@ -453,7 +452,7 @@ export default function App() {
     } else {
       updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, 'في قروب العيال');
     }
-  }, [session?.discordSdk, room?.phase, room?.groupName, selectedGame?.id, lang]);
+  }, [session?.discordSdk, room?.phase, selectedGame?.id, lang]);
 
   const filteredCatalog = useMemo(() => {
     if (!room?.catalog) return [];
@@ -698,7 +697,7 @@ export default function App() {
         <div className="brand">
           <div className="brand-logo">ZZ</div>
           <div>
-            <div className="brand-title">{room?.groupName || (lang === 'ar' ? 'قروب العيال' : 'Party Games Hub')}</div>
+            <div className="brand-title">{lang === 'ar' ? 'قروب العيال' : 'Party Games Hub'}</div>
             <div className="brand-sub">{t.brandSub}</div>
           </div>
         </div>
@@ -780,26 +779,7 @@ export default function App() {
                 </div>
               )}
 
-              {isHost ? (
-                <form
-                  className="group-name-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    sfx.click();
-                    socketRef.current?.emit('room:set_group_name', { name: groupNameInput });
-                  }}
-                >
-                  <input
-                    value={groupNameInput}
-                    onChange={(e) => setGroupNameInput(e.target.value)}
-                    placeholder={room.groupName || (lang === 'ar' ? 'اختر اسم القروب...' : 'Choose a group name...')}
-                    maxLength={30}
-                  />
-                  <button type="submit" className="btn btn-primary">
-                    {lang === 'ar' ? 'حفظ اسم القروب' : 'Save group name'}
-                  </button>
-                </form>
-              ) : (
+              {!isHost && (
                 <div className="waiting-host-banner" role="status">
                   ⏳ {lang === 'ar' ? 'بانتظار المضيف يختار اللعبة — تقدر تشوف الألعاب بس ما تقدر تختار' : 'Waiting for the host to pick a game — you can browse, but only the host chooses'}
                 </div>

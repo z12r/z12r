@@ -268,7 +268,6 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       if (typeof cb === 'function') cb(result.error ? { ok: false, error: result.error } : { ok: true, roomId: result.room.roomId, userId: result.player.id });
     });
     guarded('room:select_game', 20, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.selectGame(room, userId, typeof p.gameId === 'string' ? p.gameId : ''); });
-    guarded('room:set_group_name', 10, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.setGroupName(room, userId, p.name); });
     guarded('room:update_settings', 30, 10000, (raw) => { const { room, userId } = getCtx(); if (room) rooms.updateSettings(room, userId, raw); });
     guarded('room:toggle_ready', 20, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.toggleReady(room, userId); });
     guarded('room:toggle_spectator', 20, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.toggleSpectator(room, userId); });
