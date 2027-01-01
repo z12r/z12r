@@ -271,6 +271,7 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     guarded('room:set_group_name', 10, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.setGroupName(room, userId, p.name); });
     guarded('room:update_settings', 30, 10000, (raw) => { const { room, userId } = getCtx(); if (room) rooms.updateSettings(room, userId, raw); });
     guarded('room:toggle_ready', 20, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.toggleReady(room, userId); });
+    guarded('room:toggle_spectator', 20, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.toggleSpectator(room, userId); });
     guarded('room:add_bot', 10, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.addDemoBot(room, userId); });
     guarded('room:remove_bots', 10, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.removeBots(room, userId); });
     guarded('room:kick', 10, 10000, (raw, cb) => {
@@ -333,7 +334,7 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     guarded('ttt:play', 60, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.playTicTacToeCell(room, userId, int(p.index)); });
     guarded('board:rematch', 10, 10000, (raw, cb) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) { const result = rooms.rematchBoardGame(room, userId, p.swap === true); if (typeof cb === 'function') cb(result); } });
     guarded('impostor:clue', 20, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorClue(room, userId, p.clue); });
-    guarded('impostor:start_voting', 10, 10000, () => { const { room, userId } = getCtx(); if (room?.hostId === userId) rooms.startImpostorVoting(room); });
+    guarded('impostor:start_voting', 10, 10000, () => { const { room, userId } = getCtx(); if (room?.hostId === userId && rooms.canPlay(room, userId)) rooms.startImpostorVoting(room); });
     guarded('impostor:vote', 20, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorVote(room, userId, p.targetId); });
     guarded('impostor:guess', 20, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitImpostorFinalGuess(room, userId, p.guess); });
     guarded('reaction:tap', 60, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.tapReaction(room, userId, typeof p.color === 'string' ? p.color : ''); });

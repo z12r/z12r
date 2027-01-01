@@ -26,30 +26,6 @@ export default function ImpostorWordGame({ socket, room, myId, lang, timeLeft })
 
   const impostorPlayer = room.players.find((p) => p.id === gs.impostorId);
 
-  if (gs.spectating) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div className="panel" style={{ textAlign: 'center', padding: 24 }}>
-          <div style={{ fontSize: 20, fontWeight: 900, marginBottom: 8 }}>
-            {lang === 'ar' ? '👀 أنت تشاهد المباراة' : '👀 You are spectating'}
-          </div>
-          <div style={{ opacity: 0.85, fontWeight: 700 }}>
-            {lang === 'ar'
-              ? `جولة ${gs.round} / ${gs.totalRounds} — بتدخل اللعب من المباراة الجاية`
-              : `Round ${gs.round} / ${gs.totalRounds} — you will play from the next match`}
-          </div>
-          {gs.subPhase === 'round_end' && (
-            <div style={{ marginTop: 12, fontWeight: 900 }}>
-              {lang === 'ar'
-                ? `الجاسوس كان: ${impostorPlayer?.name || ''} • الكلمة السرية: ${gs.secretWord?.ar || ''}`
-                : `Impostor: ${impostorPlayer?.name || ''} • Secret word: ${gs.secretWord?.en || ''}`}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="game-topbar">
@@ -57,14 +33,17 @@ export default function ImpostorWordGame({ socket, room, myId, lang, timeLeft })
           <span className="pill">
             {lang === 'ar' ? `جولة ${gs.round} / ${gs.totalRounds}` : `Round ${gs.round} / ${gs.totalRounds}`}
           </span>
-          <span className="pill" style={{ background: 'rgba(239,68,68,0.16)', color: '#fca5a5' }}>
-            {lang === 'ar' ? `التصنيف: ${gs.category?.ar}` : `Category: ${gs.category?.en}`}
-          </span>
+          {gs.category && (
+            <span className="pill" style={{ background: 'rgba(239,68,68,0.16)', color: '#fca5a5' }}>
+              {lang === 'ar' ? `التصنيف: ${gs.category?.ar}` : `Category: ${gs.category?.en}`}
+            </span>
+          )}
         </div>
         <span className="timer-pill">⏱ {timeLeft}s</span>
       </div>
 
-      {/* Private Secret Role Card */}
+      {/* Private Secret Role Card (participants only; late/voluntary spectators never get it) */}
+      {gs.spectateReason !== 'late' && gs.spectateReason !== 'voluntary' && (
       <div
         className="panel"
         style={{
@@ -113,20 +92,21 @@ export default function ImpostorWordGame({ socket, room, myId, lang, timeLeft })
           </div>
         )}
       </div>
+      )}
 
       {/* Phase 1: Clues */}
       {gs.subPhase === 'clues' && (
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <h3>{lang === 'ar' ? 'مرحلة التلميحات' : 'Clue Phase'}</h3>
-            {isHost && (
+            {isHost && !gs.spectating && (
               <button className="btn btn-primary btn-sm" onClick={() => socket.emit('impostor:start_voting')}>
                 <Vote size={15} /> {lang === 'ar' ? 'الانتقال للتصويت الآن' : 'Move to Voting'}
               </button>
             )}
           </div>
 
-          {!myClueSubmitted && (
+          {!myClueSubmitted && !gs.spectating && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <input
                 className="input"
@@ -149,7 +129,7 @@ export default function ImpostorWordGame({ socket, room, myId, lang, timeLeft })
           )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 10 }}>
-            {room.players.map((p) => (
+            {room.players.filter((p) => !gs.participantIds?.length || gs.participantIds.includes(p.id)).map((p) => (
               <div key={p.id} className="setting-box">
                 <div style={{ fontWeight: 800, fontSize: 13 }}>{p.name}</div>
                 <div style={{ fontSize: 13, color: gs.clues?.[p.id] ? 'var(--text-main)' : 'var(--text-muted)' }}>
@@ -166,7 +146,7 @@ export default function ImpostorWordGame({ socket, room, myId, lang, timeLeft })
         <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h3>{lang === 'ar' ? 'صوّت على الشخص الذي تشتبه أنه الجاسوس!' : 'Vote for who you suspect is the Impostor!'}</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 10 }}>
-            {room.players.map((p) => {
+            {room.players.filter((p) => !gs.participantIds?.length || gs.participantIds.includes(p.id)).map((p) => {
               const isMe = p.id === myId;
               const selected = gs.myVote === p.id;
               return (
@@ -178,7 +158,7 @@ export default function ImpostorWordGame({ socket, room, myId, lang, timeLeft })
                     borderColor: selected ? '#ef4444' : 'var(--border)',
                     background: selected ? 'rgba(239,68,68,0.18)' : 'var(--bg-surface)',
                   }}
-                  disabled={isMe || Boolean(gs.myVote)}
+                  disabled={isMe || Boolean(gs.myVote) || gs.spectating}
                   onClick={() => {
                     sfx.click();
                     socket.emit('impostor:vote', { targetId: p.id });

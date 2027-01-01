@@ -269,7 +269,7 @@ export class RoomManager {
   // Players that count toward a game's minimum: bots + connected humans.
   // A human inside the disconnect grace period does not count.
   countEligiblePlayers(room) {
-    return [...room.players.values()].filter((p) => p.isBot || p.connected !== false).length;
+    return [...room.players.values()].filter((p) => p.isBot || (p.connected !== false && !p.spectator)).length;
   }
 
   // Ready gate: bots are always ready; every connected human (host
@@ -280,8 +280,9 @@ export class RoomManager {
   }
 
   readyGate(room, onlyIds = null) {
+    // Voluntary spectators sit the match out: they never block the gate.
     const humans = this.getConnectedHumans(room)
-      .filter((p) => !onlyIds || onlyIds.includes(p.id));
+      .filter((p) => !p.spectator && (!onlyIds || onlyIds.includes(p.id)));
     const notReady = humans.filter((p) => !p.ready);
     return {
       ok: notReady.length === 0,
@@ -342,6 +343,7 @@ export class RoomManager {
       avatar: user?.avatar || null,
       color,
       ready: existing?.ready || false,
+      spectator: existing?.spectator || false,
       score: existing?.score || 0,
       isBot: false,
       connected: true,
@@ -561,6 +563,7 @@ export class RoomManager {
       avatar: null,
       color: AVATAR_COLORS[(room.players.size + 2) % AVATAR_COLORS.length],
       ready: true,
+      spectator: false,
       score: 0,
       isBot: true,
       connected: true,
@@ -654,8 +657,21 @@ export class RoomManager {
     const tttDone = room.gameState?.type === 'tic-tac-toe' && room.gameState.winner !== null;
     if (room.phase === 'playing' && !tttDone) return;
     const p = room.players.get(userId);
-    if (!p || p.isBot) return;
+    if (!p || p.isBot || p.spectator) return;
     p.ready = !p.ready;
+    this.broadcastRoom(room);
+  }
+
+  // Voluntary spectate: sit out the next match and watch it live. Only
+  // between matches (lobby/setup/results, or after a tic-tac-toe board
+  // finished) so nobody can dodge a live match or its scoring.
+  toggleSpectator(room, userId) {
+    const tttDone = room.gameState?.type === 'tic-tac-toe' && room.gameState.winner !== null;
+    if (room.phase === 'playing' && !tttDone) return;
+    const p = room.players.get(userId);
+    if (!p || p.isBot) return;
+    p.spectator = !p.spectator;
+    if (!p.spectator) p.ready = false; // back in: confirm readiness again
     this.broadcastRoom(room);
   }
 
@@ -769,6 +785,12 @@ export class RoomManager {
 
     const gate = this.readyGate(room);
     if (!gate.ok) return this.readyGateError(gate);
+    if (!this.getConnectedHumans(room).some((pl) => !pl.spectator)) {
+      return {
+        errorAr: 'لازم لاعب حقيقي واحد على الأقل يلعب، ما ينفع الكل يتفرج.',
+        errorEn: 'At least one real player must play — everyone cannot spectate.',
+      };
+    }
 
     // Auto-add AI bots until the minimum player count is reached
     // (e.g. impostor with 2 humans gets a bot; draw-guess solo gets a guesser).
@@ -795,7 +817,7 @@ export class RoomManager {
     // joiners neither score nor count toward the persistent leaderboard.
     room.matchParticipants = new Set(
       [...room.players.values()]
-        .filter((pl) => pl.isBot || pl.connected !== false)
+        .filter((pl) => pl.isBot || (pl.connected !== false && !pl.spectator))
         .map((pl) => pl.id),
     );
     if (cat.id === 'tic-tac-toe') {
@@ -803,7 +825,7 @@ export class RoomManager {
       // player sitting in the grace period.
       room.matchParticipants = new Set(
         [...room.players.values()]
-          .filter((pl) => pl.isBot || pl.connected !== false)
+          .filter((pl) => pl.isBot || (pl.connected !== false && !pl.spectator))
           .slice(0, 2)
           .map((pl) => pl.id),
       );
@@ -1406,7 +1428,7 @@ export class RoomManager {
         room.players.set(botId, {
           id: botId, socketId: null, name: 'بوت ذكي', avatar: null,
           color: AVATAR_COLORS[(room.players.size + 2) % AVATAR_COLORS.length],
-          ready: true, score: 0, isBot: true, connected: true,
+          ready: true, spectator: false, score: 0, isBot: true, connected: true,
         });
         seats[i] = botId;
       }
@@ -2351,7 +2373,75 @@ export class RoomManager {
     this.broadcastRoom(room);
   }
 
+  // Universal spectate state, computed per user for every game.
+  // spectating=true when the user is watching the rest of the match/round
+  // instead of acting: joined after the start (late), chose to spectate
+  // (voluntary), was voted out / is waiting on the impostor's last guess
+  // (eliminated), or already finished their part of this round while the
+  // others are still playing (finished: guessed, answered, voted, tapped,
+  // locked a price, or burned all wrong guesses). Turn-waiting in
+  // word-chain/memory/treasure is NOT spectating — their turn is coming.
+  spectateInfo(room, userId) {
+    const gs = room.gameState;
+    if (!gs) return { spectating: false, spectateReason: null, stillPlayingIds: [], participantIds: [] };
+    const participant = this.canPlay(room, userId);
+    const player = room.players.get(userId);
+    const baseIds = gs.type === 'tic-tac-toe' && Array.isArray(gs.seats)
+      ? [...gs.seats]
+      : room.matchParticipants ? [...room.matchParticipants] : [...room.players.keys()];
+    const connected = (id) => {
+      const pl = room.players.get(id);
+      return !!pl && (pl.isBot || pl.connected !== false);
+    };
+    let activeIds = baseIds.filter(connected);
+    let reason = null;
+    if (!participant) {
+      reason = player?.spectator ? 'voluntary' : 'late';
+    } else if (gs.type === 'draw-guess' && gs.subPhase === 'drawing' && gs.guessedIds?.includes(userId)) {
+      reason = 'finished';
+      activeIds = activeIds.filter((id) => id === gs.artistId || !gs.guessedIds.includes(id));
+    } else if (gs.type === 'trivia-clash' && gs.subPhase === 'question' && gs.answers?.[userId] !== undefined) {
+      reason = 'finished';
+      activeIds = activeIds.filter((id) => gs.answers[id] === undefined);
+    } else if (gs.type === 'impostor-word' && gs.subPhase === 'clues' && gs.clues?.[userId]) {
+      reason = 'finished';
+      activeIds = activeIds.filter((id) => !gs.clues[id]);
+    } else if (gs.type === 'impostor-word' && gs.subPhase === 'voting' && gs.votes?.[userId]) {
+      reason = 'finished';
+      activeIds = activeIds.filter((id) => !gs.votes[id]);
+    } else if (gs.type === 'impostor-word' && gs.subPhase === 'impostor_guess' && userId !== gs.impostorId) {
+      // The impostor was caught/voted out; everyone else watches their
+      // last-chance guess live instead of acting.
+      reason = 'eliminated';
+      activeIds = activeIds.filter((id) => id === gs.impostorId);
+    } else if (gs.type === 'reaction-arena' && gs.subPhase !== 'round_end' && gs.times?.[userId] !== undefined) {
+      reason = gs.times[userId] === 'false_start' || gs.times[userId] === 'wrong_color' ? 'eliminated' : 'finished';
+      activeIds = activeIds.filter((id) => gs.times[id] === undefined);
+    } else if ((gs.type === 'pixel-reveal' || gs.type === 'who-am-i')
+      && gs.subPhase === 'playing' && (gs.wrongCounts?.[userId] || 0) >= 8) {
+      reason = 'eliminated';
+      activeIds = activeIds.filter((id) => (gs.wrongCounts?.[id] || 0) < 8);
+    } else if (gs.type === 'guess-price' && gs.subPhase === 'playing' && gs.guesses?.[userId] !== undefined) {
+      reason = 'finished';
+      activeIds = activeIds.filter((id) => gs.guesses[id] === undefined);
+    }
+    if (gs.type === 'tic-tac-toe' && gs.winner !== null) reason = null; // board done: rematch UI
+    if (gs.subPhase === 'round_end') reason = participant ? null : reason;
+    return {
+      spectating: !!reason,
+      spectateReason: reason,
+      stillPlayingIds: reason ? activeIds.filter((id) => id !== userId) : [],
+      participantIds: baseIds,
+    };
+  }
+
   sanitizeGameStateForUser(room, userId) {
+    const state = this.sanitizeGameStateRaw(room, userId);
+    if (!state) return null;
+    return { ...state, ...this.spectateInfo(room, userId) };
+  }
+
+  sanitizeGameStateRaw(room, userId) {
     const gs = room.gameState;
     if (!gs) return null;
 
@@ -2544,6 +2634,7 @@ export class RoomManager {
       avatar: p.avatar,
       color: p.color,
       ready: p.ready,
+      spectator: !!p.spectator,
       score: p.score,
       isBot: p.isBot,
       connected: p.connected !== false,

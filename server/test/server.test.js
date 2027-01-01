@@ -1062,3 +1062,227 @@ test('word-chain dead letters ء/ئ map to a playable letter', () => {
   assert.equal(rooms.chainNeedLetter('ناشئ'), 'ي');
   assert.equal(rooms.chainNeedLetter('كتاب'), 'ب');
 });
+
+test('spectate: late joiner spectates every game and receives no secrets', () => {
+  const rooms = manager();
+  const room = rooms.getOrCreateRoom('spectate-all');
+  room.phase = 'playing';
+  room.matchParticipants = new Set(['a', 'b']);
+  for (const id of ['a', 'b', 'late']) {
+    room.players.set(id, { id, name: id, isBot: false, connected: true, ready: true, spectator: false, score: 0 });
+  }
+  const states = {
+    'draw-guess': { subPhase: 'drawing', artistId: 'a', wordChoices: [{ ar: 'سر', en: 'Secret' }], word: { ar: 'سر', en: 'Secret', catAr: 'x', catEn: 'x' }, strokes: [], guessedIds: [] },
+    'trivia-clash': { subPhase: 'question', currentQuestion: { catAr: 'x', catEn: 'x', qAr: '؟', qEn: '?', optionsAr: ['1', '2', '3', '4'], optionsEn: ['1', '2', '3', '4'], answer: 2 }, answers: {}, streaks: {} },
+    'impostor-word': { subPhase: 'clues', impostorId: 'b', wordObj: { wordAr: 'سر', wordEn: 'Secret', catAr: 'x', catEn: 'x' }, clues: { a: 'تلميح' }, votes: {} },
+    'tic-tac-toe': { size: 3, board: Array(9).fill(null), seats: ['a', 'b'], turn: 0, winner: null, winningLine: [] },
+    'reaction-arena': { subPhase: 'waiting', goAt: 123, targetColor: 'green', times: {}, roundWinnerId: null },
+    'code-breaker': { subPhase: 'playing', code: ['red', 'blue', 'green', 'pink'], guesses: [], maxAttempts: 8, won: false },
+    'pixel-reveal': { subPhase: 'playing', scene: { emoji: '🦁', ar: 'أسد', en: 'Lion' }, modifier: null, flip: false, sceneCount: 1, wrongGuesses: [], wrongCounts: {}, guessedBy: null, startedAt: Date.now() },
+    'word-chain': { subPhase: 'playing', chain: [{ word: 'كتاب', by: null }], order: ['a', 'b'], turnIndex: 0, notice: null },
+    'memory-sequence': { subPhase: 'input', sequence: [1, 2], pressIndex: 0, currentPlayerId: 'a', lastPressed: null, failed: false },
+    'guess-price': { subPhase: 'playing', product: { emoji: '⌚', ar: 'ساعة', en: 'Watch', min: 10, max: 100 }, price: 55, guesses: { a: 50 }, roundGains: {} },
+    'who-am-i': { subPhase: 'playing', entry: { ar: 'أسد', en: 'Lion', cluesAr: ['1', '2', '3'], cluesEn: ['1', '2', '3'] }, clueOrder: [0, 1, 2], cluesShown: 1, wrongGuesses: [], wrongCounts: {}, guessedBy: null },
+    'hidden-treasure': { subPhase: 'playing', size: 5, treasures: [1, 2], bombs: [3], dug: {}, digsLeft: 10, treasuresFound: 0, turnOrder: ['a', 'b'], turnIndex: 0, lastDig: null },
+  };
+  assert.equal(Object.keys(states).length, 12);
+  for (const [type, gs] of Object.entries(states)) {
+    room.gameState = { type, round: 1, totalRounds: 1, matchScores: {}, endsAt: null, ...gs };
+    const view = rooms.sanitizeGameStateForUser(room, 'late');
+    assert.equal(view.spectating, true, `${type} late joiner spectates`);
+    assert.equal(view.spectateReason, 'late', `${type} reason`);
+    assert.deepEqual(view.participantIds, ['a', 'b'], `${type} participants`);
+    assert.ok(view.stillPlayingIds.includes('a'), `${type} still playing`);
+  }
+  room.gameState = { type: 'draw-guess', round: 1, totalRounds: 1, matchScores: {}, ...states['draw-guess'] };
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'late').word, null);
+  room.gameState = { type: 'impostor-word', round: 1, totalRounds: 1, matchScores: {}, ...states['impostor-word'] };
+  const imp = rooms.sanitizeGameStateForUser(room, 'late');
+  assert.equal(imp.secretWord, null); assert.equal(imp.category, null); assert.deepEqual(imp.clues, {});
+  room.gameState = { type: 'code-breaker', round: 1, totalRounds: 1, matchScores: {}, ...states['code-breaker'] };
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'late').code, null);
+  room.gameState = { type: 'pixel-reveal', round: 1, totalRounds: 1, matchScores: {}, ...states['pixel-reveal'] };
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'late').answer, null);
+  room.gameState = { type: 'guess-price', round: 1, totalRounds: 1, matchScores: {}, ...states['guess-price'] };
+  const price = rooms.sanitizeGameStateForUser(room, 'late');
+  assert.equal(price.price, null); assert.deepEqual(price.guesses, {});
+  room.gameState = { type: 'who-am-i', round: 1, totalRounds: 1, matchScores: {}, ...states['who-am-i'] };
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'late').answer, null);
+  room.gameState = { type: 'hidden-treasure', round: 1, totalRounds: 1, matchScores: {}, ...states['hidden-treasure'] };
+  const treasure = rooms.sanitizeGameStateForUser(room, 'late');
+  assert.deepEqual(treasure.treasures, []); assert.deepEqual(treasure.bombs, []);
+  room.gameState = { type: 'trivia-clash', round: 1, totalRounds: 1, matchScores: {}, ...states['trivia-clash'] };
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'late').question.answer, null);
+  room.gameState = { type: 'reaction-arena', round: 1, totalRounds: 1, matchScores: {}, ...states['reaction-arena'] };
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'late').targetColor, null);
+  rooms.clearTimers(room);
+});
+
+test('spectate: eliminated/finished players watch the rest live and cannot act', () => {
+  const rooms = manager();
+  const room = rooms.getOrCreateRoom('spectate-elim');
+  room.phase = 'playing';
+  room.matchParticipants = new Set(['a', 'b', 'c']);
+  for (const id of ['a', 'b', 'c']) {
+    room.players.set(id, { id, name: id, isBot: false, connected: true, ready: true, spectator: false, score: 0 });
+  }
+  // Reaction false start = out for the round, others still playing.
+  room.gameState = { type: 'reaction-arena', round: 1, totalRounds: 5, subPhase: 'waiting', goAt: null, targetColor: 'green', times: {}, roundWinnerId: null, matchScores: {}, endsAt: null };
+  rooms.tapReaction(room, 'a', 'green');
+  let view = rooms.sanitizeGameStateForUser(room, 'a');
+  assert.equal(view.spectating, true); assert.equal(view.spectateReason, 'eliminated');
+  assert.deepEqual(view.stillPlayingIds.sort(), ['b', 'c']);
+  rooms.tapReaction(room, 'a', 'green');
+  assert.equal(room.gameState.times.a, 'false_start');
+  // Impostor caught: citizens spectate the last-chance guess, impostor acts.
+  room.gameState = { type: 'impostor-word', round: 1, totalRounds: 1, subPhase: 'voting', impostorId: 'c', wordObj: { wordAr: 'سر', wordEn: 'Secret', catAr: 'x', catEn: 'x' }, clues: { a: 'x', b: 'y', c: 'z' }, votes: {}, accusedId: null, impostorGuess: null, roundOutcome: null, matchScores: {}, endsAt: null };
+  rooms.submitImpostorVote(room, 'a', 'c');
+  view = rooms.sanitizeGameStateForUser(room, 'a');
+  assert.equal(view.spectating, true); assert.equal(view.spectateReason, 'finished');
+  rooms.submitImpostorVote(room, 'b', 'c');
+  rooms.submitImpostorVote(room, 'c', 'a');
+  assert.equal(room.gameState.subPhase, 'impostor_guess');
+  view = rooms.sanitizeGameStateForUser(room, 'a');
+  assert.equal(view.spectating, true); assert.equal(view.spectateReason, 'eliminated');
+  assert.deepEqual(view.stillPlayingIds, ['c']);
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'c').spectating, false);
+  rooms.submitImpostorFinalGuess(room, 'a', 'سر');
+  assert.equal(room.gameState.subPhase, 'impostor_guess', 'spectating citizen cannot guess for the impostor');
+  rooms.submitImpostorFinalGuess(room, 'c', 'غلط');
+  assert.equal(room.gameState.subPhase, 'round_end');
+  assert.equal(rooms.sanitizeGameStateForUser(room, 'a').spectating, false);
+  // Pixel: burning all 8 wrong guesses eliminates you for the round.
+  room.gameState = { type: 'pixel-reveal', round: 1, totalRounds: 1, subPhase: 'playing', scene: { emoji: '🦁', ar: 'أسد', en: 'Lion' }, modifier: null, wrongGuesses: [], wrongCounts: { a: 7 }, guessedBy: null, startedAt: Date.now(), matchScores: {}, endsAt: null };
+  rooms.submitPixelGuess(room, 'a', 'زرافة');
+  view = rooms.sanitizeGameStateForUser(room, 'a');
+  assert.equal(view.spectating, true); assert.equal(view.spectateReason, 'eliminated');
+  rooms.submitPixelGuess(room, 'a', 'أسد');
+  assert.equal(room.gameState.subPhase, 'playing', 'eliminated player cannot guess the answer');
+  assert.equal(room.gameState.guessedBy, null);
+  // Draw: already guessed = finished, watches artist + remaining guessers.
+  room.selectedGameId = 'draw-guess';
+  room.gameState = { type: 'draw-guess', round: 1, totalRounds: 1, subPhase: 'drawing', artistId: 'b', wordChoices: [], word: { ar: 'سر', en: 'Secret', catAr: 'x', catEn: 'x' }, strokes: [], guessedIds: [], roundScores: {}, matchScores: {}, endsAt: null };
+  rooms.handleChat(room, 'a', 'سر');
+  view = rooms.sanitizeGameStateForUser(room, 'a');
+  assert.equal(view.spectating, true); assert.equal(view.spectateReason, 'finished');
+  assert.deepEqual(view.stillPlayingIds.sort(), ['b', 'c']);
+  const scoreAfterGuess = room.players.get('a').score;
+  rooms.handleChat(room, 'a', 'سر');
+  assert.equal(room.players.get('a').score, scoreAfterGuess, 'finished guesser cannot score twice');
+  // Trivia answered + price locked = finished spectate.
+  room.gameState = { type: 'trivia-clash', round: 1, totalRounds: 1, subPhase: 'question', currentQuestion: { catAr: 'x', catEn: 'x', qAr: '؟', qEn: '?', optionsAr: ['1', '2', '3', '4'], optionsEn: ['1', '2', '3', '4'], answer: 0 }, answers: {}, streaks: {}, matchScores: {}, startedAt: Date.now(), endsAt: null };
+  rooms.submitTriviaAnswer(room, 'a', 1);
+  view = rooms.sanitizeGameStateForUser(room, 'a');
+  assert.equal(view.spectating, true); assert.equal(view.spectateReason, 'finished');
+  rooms.submitTriviaAnswer(room, 'a', 0);
+  assert.equal(room.gameState.answers.a.option, 1, 'answered player cannot change answer while spectating');
+  room.gameState = { type: 'guess-price', round: 1, totalRounds: 1, subPhase: 'playing', product: { emoji: '⌚', ar: 'ساعة', en: 'Watch', min: 10, max: 100 }, price: 55, guesses: {}, roundGains: {}, matchScores: {}, endsAt: null };
+  rooms.submitPriceGuess(room, 'a', 50);
+  view = rooms.sanitizeGameStateForUser(room, 'a');
+  assert.equal(view.spectating, true); assert.equal(view.spectateReason, 'finished');
+  rooms.clearTimers(room);
+});
+
+test('spectate: voluntary spectator sits out, skips ready gate, cannot act or score', () => {
+  const rooms = manager();
+  const host = fakeSocket('s-host'); const guest = fakeSocket('s-guest'); const watcher = fakeSocket('s-watcher');
+  rooms.joinRoom(host, { roomId: 'voluntary', user: { id: 'host', name: 'Host' } });
+  rooms.joinRoom(guest, { roomId: 'voluntary', user: { id: 'guest', name: 'Guest' } });
+  rooms.joinRoom(watcher, { roomId: 'voluntary', user: { id: 'watcher', name: 'Watcher' } });
+  const room = rooms.rooms.get('voluntary');
+  rooms.selectGame(room, 'host', 'trivia-clash');
+  rooms.toggleSpectator(room, 'watcher');
+  assert.equal(room.players.get('watcher').spectator, true);
+  rooms.toggleReady(room, 'watcher');
+  assert.equal(room.players.get('watcher').ready, false, 'spectator ready toggle is ignored');
+  rooms.toggleReady(room, 'host');
+  rooms.toggleReady(room, 'guest');
+  const started = rooms.startGame(room, 'host');
+  assert.equal(started.ok, true, 'spectator does not block the ready gate');
+  assert.equal(room.matchParticipants.has('watcher'), false);
+  const view = rooms.sanitizeGameStateForUser(room, 'watcher');
+  assert.equal(view.spectating, true); assert.equal(view.spectateReason, 'voluntary');
+  assert.deepEqual(view.stillPlayingIds.sort(), ['guest', 'host']);
+  rooms.submitTriviaAnswer(room, 'watcher', room.gameState.currentQuestion.answer);
+  assert.equal(room.gameState.answers.watcher, undefined, 'voluntary spectator cannot act');
+  rooms.toggleSpectator(room, 'watcher');
+  assert.equal(room.players.get('watcher').spectator, true, 'cannot toggle back mid-match');
+  rooms.backToLobby(room, 'host');
+  rooms.toggleSpectator(room, 'watcher');
+  assert.equal(room.players.get('watcher').spectator, false);
+  assert.equal(room.players.get('watcher').ready, false, 'returning player must ready up again');
+  rooms.clearTimers(room);
+});
+
+test('Socket.IO spectate: late joiner and voluntary spectator watch live, actions rejected', async (t) => {
+  const previousDemo = process.env.ENABLE_BROWSER_DEMO;
+  process.env.ENABLE_BROWSER_DEMO = 'true';
+  const { server, rooms } = createApp({ enableStatic: false });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const sockets = [];
+  const connectTracked = () => {
+    const socket = connect(url, { transports: ['websocket'] });
+    socket.latestState = null;
+    socket.on('room:state', (state) => { socket.latestState = state; });
+    sockets.push(socket);
+    return socket;
+  };
+  const waitState = async (socket, predicate, label) => {
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      if (socket.latestState && predicate(socket.latestState)) return socket.latestState;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error(`Timed out waiting for ${label}: ${JSON.stringify(socket.latestState?.gameState)}`);
+  };
+  t.after(async () => {
+    for (const socket of sockets) socket.close();
+    for (const room of rooms.rooms.values()) rooms.clearTimers(room);
+    await new Promise((resolve) => server.close(resolve));
+    if (previousDemo === undefined) delete process.env.ENABLE_BROWSER_DEMO;
+    else process.env.ENABLE_BROWSER_DEMO = previousDemo;
+  });
+  // Late joiner mid-match.
+  const a = connectTracked(); const b = connectTracked(); const late = connectTracked();
+  await Promise.all([once(a, 'connect'), once(b, 'connect'), once(late, 'connect')]);
+  await join(a, 'spectate-late', 'a');
+  await join(b, 'spectate-late', 'b');
+  a.emit('room:select_game', { gameId: 'trivia-clash' });
+  await waitState(b, (s) => s.selectedGameId === 'trivia-clash', 'select trivia');
+  a.emit('room:toggle_ready'); b.emit('room:toggle_ready');
+  await waitState(a, (s) => s.players.every((p) => p.ready), 'all ready');
+  a.emit('room:start_game', {}, (result) => assert.equal(result.ok, true));
+  await waitState(a, (s) => s.phase === 'playing' && s.gameState?.type === 'trivia-clash', 'match started');
+  await join(late, 'spectate-late', 'late');
+  const lateView = await waitState(late, (s) => s.gameState?.spectating === true, 'late spectating');
+  assert.equal(lateView.gameState.spectateReason, 'late');
+  assert.equal(lateView.gameState.question.answer, null);
+  late.emit('trivia:answer', { option: 0 });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.ok(!late.latestState.gameState.answeredIds.includes('demo:late'), 'late spectator answer rejected');
+  a.emit('trivia:answer', { option: 0 });
+  const aView = await waitState(a, (s) => s.gameState?.spectating === true, 'answered player spectates');
+  assert.equal(aView.gameState.spectateReason, 'finished');
+  assert.deepEqual(aView.gameState.stillPlayingIds, ['demo:b']);
+  b.emit('trivia:answer', { option: 1 });
+  await waitState(late, (s) => s.gameState?.subPhase === 'reveal', 'late spectator sees reveal live');
+  // Voluntary spectator.
+  const d = connectTracked(); const e = connectTracked(); const f = connectTracked();
+  await Promise.all([once(d, 'connect'), once(e, 'connect'), once(f, 'connect')]);
+  await join(d, 'spectate-voluntary', 'd');
+  await join(e, 'spectate-voluntary', 'e');
+  await join(f, 'spectate-voluntary', 'f');
+  d.emit('room:select_game', { gameId: 'trivia-clash' });
+  await waitState(f, (s) => s.selectedGameId === 'trivia-clash', 'select trivia 2');
+  f.emit('room:toggle_spectator');
+  await waitState(f, (s) => s.players.find((p) => p.id === 'demo:f')?.spectator === true, 'voluntary flag');
+  d.emit('room:toggle_ready'); e.emit('room:toggle_ready');
+  await waitState(d, (s) => s.players.filter((p) => !p.spectator).every((p) => p.ready), 'players ready');
+  d.emit('room:start_game', {}, (result) => assert.equal(result.ok, true));
+  const fView = await waitState(f, (s) => s.gameState?.spectating === true, 'voluntary spectating');
+  assert.equal(fView.gameState.spectateReason, 'voluntary');
+  f.emit('trivia:answer', { option: 0 });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  assert.ok(!f.latestState.gameState.answeredIds.includes('demo:f'), 'voluntary spectator answer rejected');
+});

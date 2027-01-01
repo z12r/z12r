@@ -380,7 +380,7 @@ export default function App() {
   );
   const isHost = room?.hostId === myId;
   const me = room?.players?.find((p) => p.id === myId);
-  const connectedHumans = (room?.players || []).filter((p) => !p.isBot && p.connected !== false);
+  const connectedHumans = (room?.players || []).filter((p) => !p.isBot && p.connected !== false && !p.spectator);
   const readyCount = connectedHumans.filter((p) => p.ready).length;
   const allReady = connectedHumans.length > 0 && readyCount === connectedHumans.length;
   const notReadyNames = connectedHumans.filter((p) => !p.ready).map((p) => p.name);
@@ -875,7 +875,7 @@ export default function App() {
                 <div className="setting-box">
                   <label>{lang === 'ar' ? 'عدد اللاعبين المطلوب' : 'Required Players'}</label>
                   <div style={{ fontSize: 15, fontWeight: 800 }}>
-                    {room.players.length} / {selectedGame.minPlayers}-{selectedGame.maxPlayers} {t.playersLabel}
+                    {room.players.filter((p) => !p.spectator).length} / {selectedGame.minPlayers}-{selectedGame.maxPlayers} {t.playersLabel}
                   </div>
                   {isHost && (
                     <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
@@ -938,6 +938,25 @@ export default function App() {
               {room.leaderboardNotice?.code === 'cooldown' && (
                 <div role="alert" style={{ color: '#fbbf24', fontWeight: 700, textAlign: 'center' }}>
                   {lang === 'ar' ? 'ما انحسبت بالصدارة — لعب سريع متكرر. العب مباراة كاملة عشان تنحسب.' : 'Not counted on the leaderboard — repeated fast play. Play a full match to count.'}
+                </div>
+              )}
+              {room.gameState.spectating && (
+                <div className="spectate-banner" role="status">
+                  <div className="spectate-banner-title">{t.spectateBanner}</div>
+                  <div className="spectate-banner-sub">
+                    {room.gameState.spectateReason === 'late' ? t.spectateLate
+                      : room.gameState.spectateReason === 'voluntary' ? t.spectateVoluntary
+                        : room.gameState.spectateReason === 'eliminated' ? t.spectateEliminated
+                          : t.spectateFinished}
+                  </div>
+                  {(room.gameState.stillPlayingIds || []).length > 0 && (
+                    <div className="spectate-banner-sub">
+                      {t.stillPlaying}: {(room.gameState.stillPlayingIds || [])
+                        .map((id) => room.players.find((p) => p.id === id)?.name)
+                        .filter(Boolean)
+                        .join(lang === 'ar' ? '، ' : ', ')}
+                    </div>
+                  )}
                 </div>
               )}
               <TimedGame endsAt={room.gameState.endsAt} phase={room.phase} serverOffsetRef={serverOffsetRef}>{(timeLeft) => (
@@ -1049,7 +1068,7 @@ export default function App() {
           <div className="side-section">
             <div className="side-header players-header">
               <span>{t.playersPanel} ({room?.players?.length || 0})</span>
-              {canToggleReady && me && (
+              {canToggleReady && me && !me.spectator && (
                 <button
                   type="button"
                   className={`ready-heading-btn ${me.ready ? 'is-ready' : ''}`}
@@ -1061,6 +1080,16 @@ export default function App() {
                 </button>
               )}
             </div>
+            {canToggleReady && me && (
+              <button
+                type="button"
+                className={`spectator-toggle-btn ${me.spectator ? 'is-spectating' : ''}`}
+                aria-pressed={!!me.spectator}
+                onClick={() => { sfx.click(); socketRef.current?.emit('room:toggle_spectator'); }}
+              >
+                {me.spectator ? t.playToggle : t.spectateToggle}
+              </button>
+            )}
             {canToggleReady && connectedHumans.length > 0 && (
               <div role="status" className={`ready-summary ${allReady ? 'all-ready' : ''}`}>
                 {allReady
@@ -1086,6 +1115,8 @@ export default function App() {
                         {p.isBot && <span className="mini-tag bot">{t.botBadge}</span>}
                         {p.connected === false ? (
                           <span className="mini-tag disconnected">{t.disconnectedBadge}</span>
+                        ) : p.spectator ? (
+                          <span className="mini-tag spectator-badge">{t.spectatorBadge}</span>
                         ) : p.isBot || p.ready ? (
                           <span className="mini-tag ready-badge">{t.ready}</span>
                         ) : (

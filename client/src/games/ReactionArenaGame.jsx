@@ -41,7 +41,7 @@ export default function ReactionArenaGame({ socket, room, myId, lang }) {
 
   const handleTap = (colorId) => (event) => {
     event?.preventDefault();
-    if (gs.subPhase === 'round_end' || myTime !== undefined) return;
+    if (gs.subPhase === 'round_end' || myTime !== undefined || gs.spectating) return;
     if (gs.subPhase === 'waiting' || colorId !== gs.targetColor) sfx.wrong();
     else sfx.correct();
     socket.emit('reaction:tap', { color: colorId });
@@ -71,7 +71,7 @@ export default function ReactionArenaGame({ socket, room, myId, lang }) {
             if (!event.repeat) handleTap(padColor.id)(event);
           }
         }}
-        disabled={gs.subPhase === 'round_end' || myTime !== undefined}
+        disabled={gs.subPhase === 'round_end' || myTime !== undefined || gs.spectating}
         style={{ touchAction: 'manipulation', background: `linear-gradient(135deg, ${padColor.hex}, ${padColor.hex}bb)` }}
         aria-label={lang === 'ar' ? `اللون الظاهر ${padColor.ar}` : `Visible color ${padColor.en}`}
       >
@@ -117,7 +117,7 @@ export default function ReactionArenaGame({ socket, room, myId, lang }) {
                 if (!event.repeat) handleTap(color.id)(event);
               }
             }}
-            disabled={gs.subPhase === 'round_end' || myTime !== undefined}
+            disabled={gs.subPhase === 'round_end' || myTime !== undefined || gs.spectating}
             aria-label={lang === 'ar' ? color.ar : color.en}
             title={lang === 'ar' ? color.ar : color.en}
           >
@@ -131,7 +131,7 @@ export default function ReactionArenaGame({ socket, room, myId, lang }) {
           {lang === 'ar' ? 'نتائج هذه الجولة' : 'Round Results'}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 8 }}>
-          {room.players.map((player) => {
+          {room.players.filter((player) => !gs.participantIds?.length || gs.participantIds.includes(player.id)).map((player) => {
             const value = times[player.id];
             const isWinner = gs.roundWinnerId === player.id;
             return (

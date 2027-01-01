@@ -2433,3 +2433,21 @@ html, body, #root {
   padding: 5px 10px !important; font-size: 11px !important; line-height: 1.2 !important;
   border-radius: 999px !important; width: auto !important; height: auto !important;
 }
+
+/* Spectate mode: solid banner above the live game + lobby toggle */
+.spectate-banner {
+  background: #241447; border: 2px solid #7c3aed; border-radius: 16px;
+  padding: 14px 16px; text-align: center; color: #fff;
+}
+.spectate-banner-title { font-size: 18px; font-weight: 900; line-height: 1.4; }
+.spectate-banner-sub { font-size: 14px; font-weight: 700; color: #d8ccff; line-height: 1.6; margin-top: 2px; }
+.spectator-toggle-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  width: 100%; min-height: 52px; padding: 12px 18px; margin-bottom: 10px;
+  border-radius: 14px; border: 2px solid #7c3aed;
+  background: #241447; color: #d8ccff;
+  font-size: 15px; font-weight: 900; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.spectator-toggle-btn.is-spectating { background: #7c3aed; color: #fff; }
+.mini-tag.spectator-badge { background: #3b2a6b; color: #d8ccff; }

@@ -64,6 +64,7 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
   const colors = gs.colors || [];
   const colorOf = (id) => colors.find((c) => c.id === id);
   const toggle = (id) => {
+    if (gs.spectating) return;
     sfx.click();
     // Colors may repeat in a code; tapping appends, tapping a picked slot clears.
     setPicked((cur) => (cur.length < 4 ? [...cur, id] : cur));
@@ -100,7 +101,7 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 14, minHeight: 40 }}>
               {[0, 1, 2, 3].map((i) => (
                 <button key={i} type="button" aria-label={ar(lang) ? 'مسح الخانة' : 'Clear slot'}
-                  onClick={() => { sfx.click(); setPicked((cur) => cur.filter((_, j) => j !== i)); }}
+                  disabled={gs.spectating} onClick={() => { sfx.click(); setPicked((cur) => cur.filter((_, j) => j !== i)); }}
                   style={{
                     width: 44, height: 44, borderRadius: '50%', display: 'inline-block', cursor: 'pointer', padding: 0,
                     background: picked[i] ? colorOf(picked[i])?.hex : 'rgba(255,255,255,.08)',
@@ -110,7 +111,7 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
             </div>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
               {colors.map((c) => (
-                <button key={c.id} onClick={() => toggle(c.id)} aria-label={ar(lang) ? c.ar : c.en}
+                <button key={c.id} disabled={gs.spectating} onClick={() => toggle(c.id)} aria-label={ar(lang) ? c.ar : c.en}
                   style={{
                     width: 48, height: 48, borderRadius: '50%', background: c.hex, cursor: 'pointer',
                     border: picked.includes(c.id) ? '3px solid #fff' : '3px solid transparent',
@@ -119,10 +120,10 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
               ))}
             </div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button className="btn btn-primary" disabled={picked.length !== 4} onClick={submit} style={{ padding: '12px 28px', minHeight: 48 }}>
+              <button className="btn btn-primary" disabled={picked.length !== 4 || gs.spectating} onClick={submit} style={{ padding: '12px 28px', minHeight: 48 }}>
                 {ar(lang) ? 'جرّب الشفرة 🔓' : 'Try code 🔓'}
               </button>
-              <button className="btn btn-ghost" disabled={picked.length === 0}
+              <button className="btn btn-ghost" disabled={picked.length === 0 || gs.spectating}
                 onClick={() => { sfx.click(); setPicked([]); }} style={{ padding: '12px 20px', minHeight: 48 }}>
                 {ar(lang) ? 'مسح' : 'Clear'}
               </button>
@@ -180,6 +181,7 @@ export function PixelRevealGame({ socket, room, myId, lang, timeLeft }) {
         </div>
       ) : (
         <GuessForm
+          disabled={gs.spectating}
           placeholder={ar(lang) ? 'وش الصورة؟ اكتب تخمينك...' : 'What is it? Type your guess...'}
           buttonLabel={ar(lang) ? 'خمّن' : 'Guess'}
           onSubmit={(text) => socket.emit('pixel:guess', { text })}
@@ -193,7 +195,7 @@ export function PixelRevealGame({ socket, room, myId, lang, timeLeft }) {
 // ---------- سلسلة الكلمات ----------
 export function WordChainGame({ socket, room, myId, lang, timeLeft }) {
   const gs = room.gameState;
-  const myTurn = gs.currentPlayerId === myId && gs.subPhase === 'playing';
+  const myTurn = gs.currentPlayerId === myId && gs.subPhase === 'playing' && !gs.spectating;
   const lastWord = gs.chain[gs.chain.length - 1]?.word || '';
   const needLetter = (() => {
     const last = lastWord.replace(/[ً-ٰٟ]/g, '').slice(-1);
@@ -287,7 +289,7 @@ export function MemorySequenceGame({ socket, room, myId, lang, timeLeft }) {
     return undefined;
   }, [gs.lastPressed?.ts]);
 
-  const myTurn = gs.subPhase === 'input' && gs.currentPlayerId === myId;
+  const myTurn = gs.subPhase === 'input' && gs.currentPlayerId === myId && !gs.spectating;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <TopBar gs={gs} lang={lang}>
@@ -331,7 +333,7 @@ export function GuessPriceGame({ socket, room, myId, lang, timeLeft }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <TopBar gs={gs} lang={lang}>
-        {ar(lang) ? `⏱ ${timeLeft} ثانية • خمّن ${gs.guessedIds.length}/${room.players.filter((p) => !p.isBot).length}` : `⏱ ${timeLeft}s • guessed ${gs.guessedIds.length}`}
+        {ar(lang) ? `⏱ ${timeLeft} ثانية • خمّن ${gs.guessedIds.length}/${(gs.participantIds || room.players).length}` : `⏱ ${timeLeft}s • guessed ${gs.guessedIds.length}`}
       </TopBar>
       <div className="panel" style={{ padding: 24, textAlign: 'center' }}>
         <div style={{ fontSize: 90, lineHeight: 1.2 }}>{gs.product?.emoji}</div>
@@ -342,7 +344,7 @@ export function GuessPriceGame({ socket, room, myId, lang, timeLeft }) {
           </div>
         )}
       </div>
-      {!reveal && !guessed && (
+      {!reveal && !guessed && !gs.spectating && (
         <GuessForm
           numeric
           placeholder={ar(lang) ? 'خمّن السعر بالريال...' : 'Guess the price in SAR...'}
@@ -401,6 +403,7 @@ export function WhoAmIGame({ socket, room, myId, lang, timeLeft }) {
       </div>
       {!reveal && (
         <GuessForm
+          disabled={gs.spectating}
           placeholder={ar(lang) ? 'من أنا؟ اكتب تخمينك...' : 'Who am I? Type your guess...'}
           buttonLabel={ar(lang) ? 'خمّن' : 'Guess'}
           onSubmit={(text) => socket.emit('who:guess', { text })}
@@ -415,7 +418,7 @@ export function WhoAmIGame({ socket, room, myId, lang, timeLeft }) {
 export function HiddenTreasureGame({ socket, room, myId, lang, timeLeft }) {
   const gs = room.gameState;
   const reveal = gs.subPhase === 'round_end';
-  const myTurn = gs.turnId === myId && !reveal;
+  const myTurn = gs.turnId === myId && !reveal && !gs.spectating;
   useEffect(() => {
     if (!gs.lastDig) return;
     if (gs.lastDig.result === 'treasure') sfx.treasure();

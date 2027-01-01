@@ -363,7 +363,11 @@ export default function DrawGuessGame({ socket, room, myId, lang, timeLeft }) {
             </div>
           ) : (
             <div className="draw-toolbar" style={{ justifyContent: 'center' }}>
-              {alreadyGuessed ? (
+              {gs.spectating && !alreadyGuessed ? (
+                <span style={{ color: '#d8ccff', fontWeight: 800, display: 'flex', alignItems: 'center', gap: 6 }}>
+                  👀 {lang === 'ar' ? 'أنت تتفرج على الرسم مباشرة' : 'Watching the drawing live'}
+                </span>
+              ) : alreadyGuessed ? (
                 <span style={{ color: '#57f287', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
                   <CheckCircle2 size={18} />
                   {lang === 'ar' ? 'أحسنت! لقد خمّنت الكلمة بنجاح.' : 'Awesome! You guessed the word.'}

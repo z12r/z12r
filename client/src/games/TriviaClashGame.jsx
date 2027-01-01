@@ -46,8 +46,8 @@ export default function TriviaClashGame({ socket, room, myId, lang, timeLeft }) 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-muted)', fontSize: 12.5, marginBottom: 10 }}>
           <HelpCircle size={16} />
           {lang === 'ar'
-            ? `أجاب ${(gs.answeredIds || []).length} من ${room.players.length} لاعبين`
-            : `${(gs.answeredIds || []).length} of ${room.players.length} players answered`}
+            ? `أجاب ${(gs.answeredIds || []).length} من ${(gs.participantIds || room.players).length} لاعبين`
+            : `${(gs.answeredIds || []).length} of ${(gs.participantIds || room.players).length} players answered`}
         </div>
 
         <h2 style={{ fontSize: 22, lineHeight: 1.45, fontWeight: 800 }}>
@@ -69,7 +69,7 @@ export default function TriviaClashGame({ socket, room, myId, lang, timeLeft }) 
               <button
                 key={idx}
                 className={cls}
-                disabled={gs.subPhase !== 'question' || gs.myAnswer !== null}
+                disabled={gs.subPhase !== 'question' || gs.myAnswer !== null || gs.spectating}
                 onClick={() => {
                   sfx.click();
                   socket.emit('trivia:answer', { option: idx });
