@@ -9,9 +9,6 @@ import {
   WHO_AM_I,
   WORD_CHAIN_STARTERS,
   ROUND_LIMITS,
-  MAP_REGIONS,
-  MAP_TERRITORIES,
-  MAP_ADJACENCY,
   GUESS_ALIASES,
   normalizeGuess,
 } from './gameData.js';
@@ -57,8 +54,6 @@ function shuffleWith(arr, rand) {
 function shuffle(arr) {
   return shuffleWith(arr, Math.random);
 }
-export const MAP_MAX_ROUNDS = 12;
-
 // Word-chain dictionary: every Arabic word that appears in our own content
 // banks (quiz questions/options, draw words, scenes, starters...). Large
 // enough for real words, rejects invented nonsense like «هلمة».
@@ -378,10 +373,6 @@ export class RoomManager {
       this.armMemoryInput(room);
       this.maybeBotMemory(room);
     }
-    if (existing && room.phase === 'playing' && room.gameState?.type === 'map-conquest'
-      && this.mapTurnId(room.gameState) === userId) {
-      this.armMapTurnTimer(room, 45000);
-    }
     socket.join(room.roomId);
     socket.data.roomId = room.roomId;
     socket.data.userId = userId;
@@ -484,10 +475,6 @@ export class RoomManager {
     }
     if (gs.type === 'draw-guess' && gs.artistId === userId && gs.subPhase === 'drawing') {
       this.finishDrawRound(room);
-    }
-    if (gs.type === 'map-conquest' && this.mapTurnId(gs) === userId) {
-      if (removed) this.forceEndMapTurn(room);
-      else this.armMapTurnTimer(room, 8000);
     }
     if (gs.type === 'impostor-word' && gs.impostorId === userId && gs.subPhase === 'impostor_guess') {
       this.finishImpostorRound(room, 'citizens');
@@ -821,10 +808,6 @@ export class RoomManager {
           .map((pl) => pl.id),
       );
     }
-    if (cat.id === 'map-conquest') {
-      // 2-6 players on the map; anyone beyond six spectates this match.
-      room.matchParticipants = new Set([...room.matchParticipants].slice(0, 6));
-    }
     room.matchParticipantInfo = {};
     for (const id of room.matchParticipants) {
       const pl = room.players.get(id);
@@ -854,7 +837,6 @@ export class RoomManager {
       case 'guess-price': this.initGuessPrice(room); break;
       case 'who-am-i': this.initWhoAmI(room); break;
       case 'hidden-treasure': this.initHiddenTreasure(room); break;
-      case 'map-conquest': this.initMapConquest(room); break;
     }
     this.broadcastRoom(room);
     return { ok: true };
@@ -2336,408 +2318,6 @@ export class RoomManager {
     this.broadcastRoom(room);
   }
 
-  // ---- غزو الخريطة (Map Conquest, versus) ----
-  // 16 territories, 4 regions of 4. Turn: reinforce -> attack (dice) ->
-  // fortify (one move) -> next player. Max 12 full rounds, then the
-  // player with most territories wins (tie-break: total armies).
-  initMapConquest(room) {
-    const order = [...room.players.values()]
-      .filter((pl) => this.canPlay(room, pl.id))
-      .map((pl) => pl.id)
-      .slice(0, 6);
-    const rand = () => (this.random ? this.random() : Math.random());
-    const totalArmiesByPlayers = { 2: 24, 3: 18, 4: 15, 5: 12, 6: 10 };
-    // Never-repeat: the exact setup (owners + armies + turn order) is
-    // tracked per room session; a rematch always generates a fresh one.
-    const setup = this.pickVariant(room, 'map-conquest-setup', () => {
-      const shuffledTerr = shuffleWith(MAP_TERRITORIES.map((t) => t.id), rand);
-      const owners = new Array(16).fill(null);
-      shuffledTerr.forEach((terrId, i) => { owners[terrId] = order[i % order.length]; });
-      const armies = new Array(16).fill(1);
-      for (const pid of order) {
-        const mine = MAP_TERRITORIES.map((t) => t.id).filter((id) => owners[id] === pid);
-        let remaining = (totalArmiesByPlayers[order.length] || 12) - mine.length;
-        while (remaining > 0) {
-          armies[mine[Math.floor(rand() * mine.length)]] += 1;
-          remaining -= 1;
-        }
-      }
-      return { owners, armies, turnOrder: shuffleWith(order, rand) };
-    }, (v) => `${v.owners.join(',')}|${v.armies.join(',')}|${v.turnOrder.join(',')}`);
-    room.gameState = {
-      type: 'map-conquest',
-      subPhase: 'reinforce', // reinforce | attack | fortify | finished
-      order,
-      turnOrder: setup.turnOrder,
-      turnIndex: 0,
-      round: 1,
-      maxRounds: MAP_MAX_ROUNDS,
-      territories: MAP_TERRITORIES.map((t) => ({ id: t.id, ownerId: setup.owners[t.id], armies: setup.armies[t.id] })),
-      setupSignature: `${setup.owners.join(',')}|${setup.armies.join(',')}|${setup.turnOrder.join(',')}`,
-      reinforcementsLeft: 0,
-      reinforcementBreakdown: null,
-      pendingMove: null,
-      lastBattle: null,
-      battleSeq: 0,
-      eliminated: [],
-      eliminations: {},
-      botAttacksThisTurn: 0,
-      botTimerActive: false,
-      finished: false,
-      winnerId: null,
-      matchScores: {},
-      endsAt: null,
-      rng: null, // tests may inject a deterministic RNG; never serialized
-    };
-    this.startMapTurn(room);
-  }
-
-  mapTurnId(gs) {
-    return gs.turnOrder[gs.turnIndex % gs.turnOrder.length] || null;
-  }
-
-  mapTerritoryCount(gs, playerId) {
-    return gs.territories.filter((t) => t.ownerId === playerId).length;
-  }
-
-  mapArmyCount(gs, playerId) {
-    return gs.territories.filter((t) => t.ownerId === playerId).reduce((sum, t) => sum + t.armies, 0);
-  }
-
-  mapAliveIds(gs) {
-    return gs.order.filter((id) => this.mapTerritoryCount(gs, id) > 0);
-  }
-
-  // Reinforcements: max(3, territories/3) + 2 per fully-held region.
-  mapReinforcementsFor(gs, playerId) {
-    const count = this.mapTerritoryCount(gs, playerId);
-    const base = Math.max(3, Math.floor(count / 3));
-    const regions = MAP_REGIONS.filter((region) =>
-      MAP_TERRITORIES.filter((t) => t.region === region.id)
-        .every((t) => gs.territories[t.id].ownerId === playerId));
-    const regionBonus = regions.reduce((sum, r) => sum + r.bonus, 0);
-    return { base, regionBonus, regions: regions.map((r) => r.id), total: base + regionBonus };
-  }
-
-  startMapTurn(room) {
-    const gs = room.gameState;
-    if (!gs || gs.type !== 'map-conquest' || gs.finished) return;
-    const turnId = this.mapTurnId(gs);
-    gs.subPhase = 'reinforce';
-    gs.pendingMove = null;
-    gs.botAttacksThisTurn = 0;
-    const breakdown = this.mapReinforcementsFor(gs, turnId);
-    gs.reinforcementBreakdown = breakdown;
-    gs.reinforcementsLeft = breakdown.total;
-    this.armMapTurnTimer(room);
-  }
-
-  // One timer per turn (not per action): AFK/disconnected players can
-  // never stall the match; their turn auto-completes and passes on.
-  armMapTurnTimer(room, overrideMs = null) {
-    const gs = room.gameState;
-    if (!gs || gs.type !== 'map-conquest' || gs.finished) return;
-    this.clearTimers(room);
-    gs.botTimerActive = false;
-    const turnPlayer = room.players.get(this.mapTurnId(gs));
-    const ms = overrideMs
-      || (turnPlayer?.isBot ? 30000 : turnPlayer?.connected === false ? 8000 : 75000);
-    gs.endsAt = Date.now() + ms;
-    this.schedule(room, () => {
-      if (room.gameState !== gs || gs.finished || room.phase !== 'playing') return;
-      this.forceEndMapTurn(room);
-    }, ms);
-    this.maybeBotMap(room);
-  }
-
-  mapActorOk(room, userId) {
-    const gs = room.gameState;
-    return Boolean(gs && gs.type === 'map-conquest' && !gs.finished
-      && room.phase === 'playing' && this.canPlay(room, userId)
-      && this.mapTurnId(gs) === userId && !gs.eliminated.includes(userId));
-  }
-
-  mapReinforce(room, userId, index, amount = 1) {
-    const gs = room.gameState;
-    if (!this.mapActorOk(room, userId) || gs.subPhase !== 'reinforce') return false;
-    if (!Number.isInteger(index) || index < 0 || index >= 16) return false;
-    if (!Number.isInteger(amount) || amount < 1) return false;
-    const terr = gs.territories[index];
-    if (terr.ownerId !== userId || gs.reinforcementsLeft <= 0) return false;
-    const placed = Math.min(amount, gs.reinforcementsLeft);
-    terr.armies += placed;
-    gs.reinforcementsLeft -= placed;
-    if (gs.reinforcementsLeft <= 0) gs.subPhase = 'attack';
-    this.broadcastRoom(room);
-    return true;
-  }
-
-  mapAttack(room, userId, fromIndex, toIndex) {
-    const gs = room.gameState;
-    if (!this.mapActorOk(room, userId) || gs.subPhase !== 'attack' || gs.pendingMove) return false;
-    if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex)) return false;
-    if (fromIndex < 0 || fromIndex >= 16 || toIndex < 0 || toIndex >= 16) return false;
-    const from = gs.territories[fromIndex];
-    const to = gs.territories[toIndex];
-    if (from.ownerId !== userId || from.armies < 2) return false;
-    if (to.ownerId === userId) return false;
-    if (!MAP_ADJACENCY[fromIndex].includes(toIndex)) return false;
-    const defenderId = to.ownerId;
-    const rng = gs.rng || (() => Math.random());
-    const roll = () => 1 + Math.floor(rng() * 6);
-    const attackerDice = Array.from({ length: Math.min(3, from.armies - 1) }, roll).sort((a, b) => b - a);
-    const defenderDice = Array.from({ length: Math.min(2, to.armies) }, roll).sort((a, b) => b - a);
-    let attackerLosses = 0;
-    let defenderLosses = 0;
-    for (let i = 0; i < Math.min(attackerDice.length, defenderDice.length); i += 1) {
-      if (attackerDice[i] > defenderDice[i]) defenderLosses += 1;
-      else attackerLosses += 1; // ties go to the defender
-    }
-    from.armies -= attackerLosses;
-    to.armies -= defenderLosses;
-    gs.battleSeq += 1;
-    const conquered = to.armies <= 0;
-    gs.lastBattle = {
-      id: gs.battleSeq, attackerId: userId, defenderId,
-      from: fromIndex, to: toIndex, attackerDice, defenderDice,
-      attackerLosses, defenderLosses, conquered,
-    };
-    if (conquered) {
-      to.ownerId = userId;
-      to.armies = 0;
-      gs.pendingMove = {
-        from: fromIndex, to: toIndex, defenderId,
-        min: Math.min(attackerDice.length, from.armies - 1),
-        max: from.armies - 1,
-      };
-      if (this.mapTerritoryCount(gs, defenderId) === 0 && !gs.eliminated.includes(defenderId)) {
-        gs.eliminated.push(defenderId);
-        gs.eliminations[userId] = (gs.eliminations[userId] || 0) + 1;
-        const defenderName = room.players.get(defenderId)?.name || room.matchParticipantInfo?.[defenderId]?.name || 'لاعب';
-        const attackerName = room.players.get(userId)?.name || 'لاعب';
-        this.addSystemMessage(room,
-          `⚔️ ${attackerName} أقصى ${defenderName} من الخريطة!`,
-          `⚔️ ${attackerName} eliminated ${defenderName} from the map!`);
-      }
-    }
-    this.broadcastRoom(room);
-    return true;
-  }
-
-  mapMoveConquest(room, userId, count) {
-    const gs = room.gameState;
-    if (!this.mapActorOk(room, userId) || !gs.pendingMove) return false;
-    if (!Number.isInteger(count) || count < gs.pendingMove.min || count > gs.pendingMove.max) return false;
-    const from = gs.territories[gs.pendingMove.from];
-    const to = gs.territories[gs.pendingMove.to];
-    from.armies -= count;
-    to.armies += count;
-    gs.pendingMove = null;
-    const alive = this.mapAliveIds(gs);
-    if (alive.length <= 1) {
-      this.finishMapConquest(room, alive[0] || userId, 'conquest');
-      return true;
-    }
-    this.broadcastRoom(room);
-    return true;
-  }
-
-  mapEndAttack(room, userId) {
-    const gs = room.gameState;
-    if (!this.mapActorOk(room, userId) || gs.subPhase !== 'attack' || gs.pendingMove) return false;
-    gs.subPhase = 'fortify';
-    this.broadcastRoom(room);
-    return true;
-  }
-
-  mapFortify(room, userId, fromIndex, toIndex, count) {
-    const gs = room.gameState;
-    if (!this.mapActorOk(room, userId) || gs.subPhase !== 'fortify' || gs.pendingMove) return false;
-    if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex) || !Number.isInteger(count)) return false;
-    if (fromIndex < 0 || fromIndex >= 16 || toIndex < 0 || toIndex >= 16) return false;
-    const from = gs.territories[fromIndex];
-    const to = gs.territories[toIndex];
-    if (from.ownerId !== userId || to.ownerId !== userId) return false;
-    if (!MAP_ADJACENCY[fromIndex].includes(toIndex)) return false;
-    if (count < 1 || count > from.armies - 1) return false;
-    from.armies -= count;
-    to.armies += count;
-    this.advanceMapTurn(room); // one fortify move ends the turn
-    return true;
-  }
-
-  mapEndTurn(room, userId) {
-    const gs = room.gameState;
-    if (!this.mapActorOk(room, userId) || gs.subPhase !== 'fortify' || gs.pendingMove) return false;
-    this.advanceMapTurn(room);
-    return true;
-  }
-
-  // Timeout / disconnect / removal: finish the current turn safely
-  // (place leftover reinforcements, resolve a pending conquest move).
-  forceEndMapTurn(room) {
-    const gs = room.gameState;
-    if (!gs || gs.type !== 'map-conquest' || gs.finished || room.phase !== 'playing') return;
-    const turnId = this.mapTurnId(gs);
-    if (gs.pendingMove) {
-      const from = gs.territories[gs.pendingMove.from];
-      const to = gs.territories[gs.pendingMove.to];
-      const count = Math.max(1, gs.pendingMove.min);
-      from.armies -= count;
-      to.armies += count;
-      gs.pendingMove = null;
-      const alive = this.mapAliveIds(gs);
-      if (alive.length <= 1) { this.finishMapConquest(room, alive[0] || turnId, 'conquest'); return; }
-    }
-    if (gs.subPhase === 'reinforce' && gs.reinforcementsLeft > 0) {
-      const mine = gs.territories.filter((t) => t.ownerId === turnId);
-      if (mine.length) {
-        const border = mine.filter((t) => MAP_ADJACENCY[t.id].some((n) => gs.territories[n].ownerId !== turnId));
-        const target = (border.length ? border : mine).sort((a, b) => a.armies - b.armies)[0];
-        target.armies += gs.reinforcementsLeft;
-        gs.reinforcementsLeft = 0;
-      }
-    }
-    this.advanceMapTurn(room);
-  }
-
-  advanceMapTurn(room) {
-    const gs = room.gameState;
-    if (!gs || gs.type !== 'map-conquest' || gs.finished) return;
-    this.clearTimers(room);
-    gs.botTimerActive = false;
-    for (let step = 0; step < gs.turnOrder.length * 2 + 2; step += 1) {
-      gs.turnIndex += 1;
-      if (gs.turnIndex >= gs.turnOrder.length) {
-        gs.turnIndex = 0;
-        gs.round += 1;
-        if (gs.round > gs.maxRounds) {
-          this.finishMapConquest(room, null, 'round-cap');
-          return;
-        }
-      }
-      const candidate = this.mapTurnId(gs);
-      if (this.mapTerritoryCount(gs, candidate) === 0) continue; // eliminated
-      if (!room.players.has(candidate)) continue; // kicked/removed: land stays conquerable, turn skipped
-      this.startMapTurn(room);
-      this.broadcastRoom(room);
-      return;
-    }
-    this.finishMapConquest(room, null, 'round-cap');
-  }
-
-  finishMapConquest(room, winnerId, reason) {
-    const gs = room.gameState;
-    if (!gs || gs.type !== 'map-conquest' || gs.finished) return;
-    gs.finished = true;
-    gs.subPhase = 'finished';
-    const stats = gs.order.map((id) => ({
-      id,
-      territories: this.mapTerritoryCount(gs, id),
-      armies: this.mapArmyCount(gs, id),
-      eliminations: gs.eliminations[id] || 0,
-    }));
-    // Removed/kicked players cannot win or score from beyond the grave.
-    const eligible = stats.filter((s) => room.players.has(s.id)
-      && (!room.matchParticipants || room.matchParticipants.has(s.id)));
-    const ranked = [...eligible].sort((a, b) =>
-      b.territories - a.territories || b.armies - a.armies || b.eliminations - a.eliminations);
-    const winner = (winnerId && ranked.some((s) => s.id === winnerId)) ? winnerId : ranked[0]?.id || null;
-    gs.winnerId = winner;
-    const matchScores = {};
-    for (const s of stats) {
-      matchScores[s.id] = s.territories * 10
-        + Math.min(s.armies, 30)
-        + s.eliminations * 25
-        + (s.id === winner ? 200 : 0);
-    }
-    // addScore accumulates into gs.matchScores; start from empty or the
-    // results/leaderboard points come out doubled.
-    gs.matchScores = {};
-    for (const s of eligible) this.addScore(room, gs, s.id, matchScores[s.id] || 0);
-    // finishGame awards the leaderboard (2+ real humans only, anti-farm
-    // cooldown) and resets readiness for the rematch.
-    this.finishGame(room, matchScores);
-    if (room.lastResults) {
-      room.lastResults.mapWinnerId = winner;
-      room.lastResults.mapEndReason = reason;
-      room.lastResults.mapStats = stats;
-    }
-    this.broadcastRoom(room);
-  }
-
-  maybeBotMap(room) {
-    const gs = room.gameState;
-    if (!gs || gs.type !== 'map-conquest' || gs.finished || gs.botTimerActive) return;
-    const turnPlayer = room.players.get(this.mapTurnId(gs));
-    if (!turnPlayer?.isBot) return;
-    gs.botTimerActive = true;
-    this.schedule(room, () => {
-      gs.botTimerActive = false;
-      if (room.gameState !== gs || gs.finished || room.phase !== 'playing') return;
-      this.botMapStep(room);
-      if (room.gameState === gs && !gs.finished && room.phase === 'playing') this.maybeBotMap(room);
-    }, 550);
-  }
-
-  // One bot action per call (scheduled in play; tests drive it directly).
-  botMapStep(room) {
-    const gs = room.gameState;
-    if (!gs || gs.type !== 'map-conquest' || gs.finished || room.phase !== 'playing') return false;
-    const botId = this.mapTurnId(gs);
-    if (!room.players.get(botId)?.isBot) return false;
-    if (gs.pendingMove) {
-      const count = Math.max(gs.pendingMove.min, Math.min(gs.pendingMove.max, Math.ceil(gs.pendingMove.max / 2)));
-      return this.mapMoveConquest(room, botId, count);
-    }
-    if (gs.subPhase === 'reinforce') {
-      const mine = gs.territories.filter((t) => t.ownerId === botId);
-      if (!mine.length) { this.forceEndMapTurn(room); return true; }
-      const scored = mine.map((t) => {
-        const enemyPressure = MAP_ADJACENCY[t.id]
-          .filter((n) => gs.territories[n].ownerId !== botId)
-          .reduce((sum, n) => sum + gs.territories[n].armies, 0);
-        const region = MAP_TERRITORIES[t.id].region;
-        const regionOwned = MAP_TERRITORIES.filter((x) => x.region === region && gs.territories[x.id].ownerId === botId).length;
-        return { t, score: enemyPressure * 2 - t.armies + (regionOwned === 3 ? 6 : 0) };
-      }).sort((a, b) => b.score - a.score);
-      return this.mapReinforce(room, botId, scored[0].t.id, Math.min(3, gs.reinforcementsLeft));
-    }
-    if (gs.subPhase === 'attack') {
-      if (gs.botAttacksThisTurn >= 8) return this.mapEndAttack(room, botId);
-      let best = null;
-      for (const from of gs.territories.filter((t) => t.ownerId === botId && t.armies >= 2)) {
-        for (const toId of MAP_ADJACENCY[from.id]) {
-          const to = gs.territories[toId];
-          if (to.ownerId === botId) continue;
-          const region = MAP_TERRITORIES[toId].region;
-          const regionOwned = MAP_TERRITORIES.filter((x) => x.region === region && gs.territories[x.id].ownerId === botId).length;
-          const advantage = from.armies - to.armies + (regionOwned === 3 ? 2 : 0);
-          if (!best || advantage > best.advantage) best = { from: from.id, to: toId, advantage, fromArmies: from.armies };
-        }
-      }
-      if (best && ((best.fromArmies >= 4 && best.advantage >= 1) || best.advantage >= 3)) {
-        gs.botAttacksThisTurn += 1;
-        return this.mapAttack(room, botId, best.from, best.to);
-      }
-      return this.mapEndAttack(room, botId);
-    }
-    if (gs.subPhase === 'fortify') {
-      for (const from of gs.territories.filter((t) => t.ownerId === botId && t.armies > 1)) {
-        const interior = MAP_ADJACENCY[from.id].every((n) => gs.territories[n].ownerId === botId);
-        if (!interior) continue;
-        const target = MAP_ADJACENCY[from.id]
-          .map((n) => gs.territories[n])
-          .filter((t) => t.ownerId === botId
-            && MAP_ADJACENCY[t.id].some((n) => gs.territories[n].ownerId !== botId))
-          .sort((a, b) => a.armies - b.armies)[0];
-        if (target) return this.mapFortify(room, botId, from.id, target.id, from.armies - 1);
-      }
-      return this.mapEndTurn(room, botId);
-    }
-    return false;
-  }
-
   // ==================== FINISH & SANITIZED BROADCAST ====================
   finishGame(room, matchScores = {}) {
     this.clearTimers(room);
@@ -2919,19 +2499,6 @@ export class RoomManager {
         matchScores: gs.matchScores, endsAt: gs.endsAt };
     }
 
-    if (gs.type === 'map-conquest') {
-      return {
-        type: gs.type, subPhase: gs.subPhase, round: gs.round, maxRounds: gs.maxRounds,
-        territoriesDef: MAP_TERRITORIES, regions: MAP_REGIONS, adjacency: MAP_ADJACENCY,
-        territories: gs.territories, order: gs.order, turnOrder: gs.turnOrder,
-        turnId: this.mapTurnId(gs), reinforcementsLeft: gs.reinforcementsLeft,
-        reinforcementBreakdown: gs.reinforcementBreakdown,
-        pendingMove: gs.pendingMove, lastBattle: gs.lastBattle,
-        eliminated: gs.eliminated, eliminations: gs.eliminations,
-        winnerId: gs.winnerId, spectating: !this.canPlay(room, userId),
-        matchScores: gs.matchScores, endsAt: gs.endsAt,
-      };
-    }
 
     if (gs.type === 'reaction-arena') {
       const reveal = gs.subPhase === 'go' || gs.subPhase === 'round_end';

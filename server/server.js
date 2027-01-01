@@ -344,12 +344,6 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     safeOn('price:guess', (raw) => { if (!socketAllow('price:guess', 5, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPriceGuess(room, userId, p.value); });
     safeOn('treasure:dig', (raw) => { if (!socketAllow('treasure:dig', 20, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.digTreasure(room, userId, int(p.index)); });
     safeOn('who:guess', (raw) => { if (!socketAllow('who:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitWhoGuess(room, userId, p.text); });
-    guarded('map:reinforce', 60, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.mapReinforce(room, userId, int(p.index), int(p.amount) ?? 1); });
-    guarded('map:attack', 60, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.mapAttack(room, userId, int(p.from), int(p.to)); });
-    guarded('map:move', 30, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.mapMoveConquest(room, userId, int(p.count)); });
-    guarded('map:end_attack', 30, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.mapEndAttack(room, userId); });
-    guarded('map:fortify', 30, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.mapFortify(room, userId, int(p.from), int(p.to), int(p.count)); });
-    guarded('map:end_turn', 30, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.mapEndTurn(room, userId); });
     safeOn('disconnect', () => rooms.leaveRoom(socket));
   });
 
