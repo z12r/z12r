@@ -134,6 +134,14 @@ export function guessMatches(text, ar, en) {
   return aliases.some((a) => norm === normalizeGuess(a));
 }
 
+// Team mode (وضع التيمات): cooperative «جديد ✨» games can be played
+// blue vs red. Bots can be teammates; spectators sit out unassigned.
+export const TEAM_GAMES = new Set([
+  'code-breaker', 'pixel-reveal', 'word-chain', 'memory-sequence',
+  'guess-price', 'who-am-i', 'hidden-treasure', 'card-match',
+]);
+export const TEAM_IDS = ['blue', 'red'];
+
 export const DISCONNECT_GRACE_MS = 45000;
 export const HOST_TRANSFER_MS = 10000;
 // Anti-farm: the same participant set can only add leaderboard points once
@@ -231,6 +239,9 @@ export class RoomManager {
         gameState: null,
         timers: [],
         lastResults: null,
+        teamMode: false,
+        teamModeChoice: null, // null = auto at 4 humans | 'on' | 'off' (host)
+        matchTeams: null, // snapshot {playerId: 'blue'|'red'} for live match
         matchParticipants: null,
         matchParticipantInfo: {},
         rateLimits: new Map(),
@@ -290,10 +301,136 @@ export class RoomManager {
   }
 
   // Turn order = connected participants (humans + bots), in join order.
+  // In a team match turns alternate blue/red (within-team join order kept)
+  // so turn games (cards/treasure/chain/memory) pass between teams.
   getTurnPlayers(room) {
-    return [...room.players.values()].filter(
+    const players = [...room.players.values()].filter(
       (p) => this.canPlay(room, p.id) && (p.isBot || p.connected !== false),
     );
+    if (!room.matchTeams) return players;
+    const blue = players.filter((p) => room.matchTeams[p.id] === 'blue');
+    const red = players.filter((p) => room.matchTeams[p.id] === 'red');
+    const rest = players.filter((p) => !room.matchTeams[p.id]);
+    const order = [];
+    for (let i = 0; i < Math.max(blue.length, red.length); i += 1) {
+      if (blue[i]) order.push(blue[i]);
+      if (red[i]) order.push(red[i]);
+    }
+    return [...order, ...rest];
+  }
+
+  // ---- Team mode (وضع التيمات) ----
+  isTeamGame(gameId) { return TEAM_GAMES.has(gameId); }
+
+  // Players who would play the next match: bots + connected humans who are
+  // not spectating and did not join late. Spectators stay unassigned.
+  teamParticipants(room) {
+    return [...room.players.values()].filter(
+      (p) => p.isBot || (p.connected !== false && !p.spectator && !p.lateJoiner),
+    );
+  }
+
+  teamCounts(room) {
+    const counts = { blue: 0, red: 0 };
+    for (const p of this.teamParticipants(room)) {
+      if (p.team === 'blue' || p.team === 'red') counts[p.team] += 1;
+    }
+    return counts;
+  }
+
+  // Give every participating player a team (smaller team first); clear the
+  // team of spectators/late joiners until they opt in to play.
+  ensureTeamAssignments(room) {
+    if (!room.teamMode || !this.isTeamGame(room.selectedGameId)) return;
+    for (const p of room.players.values()) {
+      if (!p.isBot && (p.spectator || p.lateJoiner)) p.team = null;
+    }
+    for (const p of this.teamParticipants(room)) {
+      if (p.team !== 'blue' && p.team !== 'red') {
+        const counts = this.teamCounts(room);
+        p.team = counts.blue <= counts.red ? 'blue' : 'red';
+      }
+    }
+  }
+
+  // Auto-enable team selection when 4 participating humans are present
+  // (unless the host explicitly turned it off). Returns true if it flipped on.
+  maybeAutoTeamMode(room) {
+    if (room.teamMode || room.teamModeChoice === 'off') return false;
+    if (!this.isTeamGame(room.selectedGameId)) return false;
+    if (room.phase === 'playing') return false;
+    const humans = this.teamParticipants(room).filter((p) => !p.isBot).length;
+    if (humans < 4) return false;
+    room.teamMode = true;
+    this.ensureTeamAssignments(room);
+    return true;
+  }
+
+  teamBalanceError(room) {
+    const counts = this.teamCounts(room);
+    if (counts.blue === 0 || counts.red === 0) {
+      return {
+        ok: false, code: 'team_empty',
+        errorAr: 'وضع التيمات شغال بس فيه فريق فاضي — وزّع اللاعبين على الفريقين أو أضف بوت، أو طفّ وضع التيمات.',
+        errorEn: 'Team mode is on but one team is empty — split players across both teams or add a bot, or turn team mode off.',
+      };
+    }
+    if (Math.abs(counts.blue - counts.red) > 1) {
+      return {
+        ok: false, code: 'team_imbalance',
+        errorAr: `التيمات مو متوازنة (🔵 ${counts.blue} ضد 🔴 ${counts.red}) — الفرق لازم يكون لاعب واحد بالكثير. اضغط «خلط عشوائي» أو بدّل لاعب.`,
+        errorEn: `Teams are unbalanced (blue ${counts.blue} vs red ${counts.red}) — they may differ by at most one player. Shuffle or move a player.`,
+      };
+    }
+    return null;
+  }
+
+  setTeamMode(room, requesterId, enabled) {
+    if (room.hostId !== requesterId) return { ok: false, error: 'Only host can change team mode' };
+    if (room.phase === 'playing') return { ok: false, error: 'Cannot change team mode during a match' };
+    if (!this.isTeamGame(room.selectedGameId)) {
+      return { ok: false, errorAr: 'وضع التيمات متاح في الألعاب التعاونية بس.', errorEn: 'Team mode is only available in cooperative games.' };
+    }
+    room.teamMode = enabled === true;
+    room.teamModeChoice = room.teamMode ? 'on' : 'off';
+    if (room.teamMode) this.ensureTeamAssignments(room);
+    this.resetReady(room); // changed setup = everyone confirms again
+    this.broadcastRoom(room);
+    return { ok: true, teamMode: room.teamMode };
+  }
+
+  // Host taps a player/bot to move them to the other team (or an explicit one).
+  assignTeam(room, requesterId, targetId, team = null) {
+    if (room.hostId !== requesterId) return { ok: false, error: 'Only host can assign teams' };
+    if (room.phase === 'playing') return { ok: false, error: 'Cannot change teams during a match' };
+    if (!room.teamMode || !this.isTeamGame(room.selectedGameId)) return { ok: false, error: 'Team mode is off' };
+    const target = this.teamParticipants(room).find((p) => p.id === targetId);
+    if (!target) return { ok: false, error: 'Player is not playing' };
+    target.team = TEAM_IDS.includes(team) ? team : (target.team === 'blue' ? 'red' : 'blue');
+    this.resetReady(room);
+    this.broadcastRoom(room);
+    return { ok: true, targetId, team: target.team };
+  }
+
+  shuffleTeams(room, requesterId) {
+    if (room.hostId !== requesterId) return { ok: false, error: 'Only host can shuffle teams' };
+    if (room.phase === 'playing') return { ok: false, error: 'Cannot change teams during a match' };
+    if (!room.teamMode || !this.isTeamGame(room.selectedGameId)) return { ok: false, error: 'Team mode is off' };
+    const players = shuffle(this.teamParticipants(room));
+    players.forEach((p, i) => { p.team = i % 2 === 0 ? 'blue' : 'red'; });
+    this.resetReady(room);
+    this.broadcastRoom(room);
+    return { ok: true };
+  }
+
+  // Live team totals = sum of members' match points (bots included).
+  teamScores(room, matchScores = {}) {
+    const totals = { blue: 0, red: 0 };
+    if (!room.matchTeams) return totals;
+    for (const [id, team] of Object.entries(room.matchTeams)) {
+      if (team === 'blue' || team === 'red') totals[team] += matchScores[id] || 0;
+    }
+    return totals;
   }
 
   // Match participants (present at start), optionally only connected ones.
@@ -380,6 +517,7 @@ export class RoomManager {
       avatar: user?.avatar || null,
       color,
       ready: existing?.ready || false,
+      team: existing?.team || null,
       spectator: existing?.spectator || false,
       // Joined mid-match = spectating that match; not counted in the
       // ready gate until they opt in (ready / play toggle).
@@ -438,6 +576,9 @@ export class RoomManager {
         `${player.name} joined the lobby!`
       );
     }
+    // 4 participating humans in a co-op game: team selection appears.
+    this.maybeAutoTeamMode(room);
+    this.ensureTeamAssignments(room);
 
     this.broadcastRoom(room);
     return { room, player };
@@ -627,11 +768,13 @@ export class RoomManager {
       avatar: null,
       color: AVATAR_COLORS[(room.players.size + 2) % AVATAR_COLORS.length],
       ready: true,
+      team: null,
       spectator: false,
       score: 0,
       isBot: true,
       connected: true,
     });
+    this.ensureTeamAssignments(room); // bot joins the smaller team
     this.resetReady(room);
     this.broadcastRoom(room);
   }
@@ -718,6 +861,8 @@ export class RoomManager {
     else if (['pixel-reveal', 'guess-price', 'who-am-i'].includes(gameId)) room.settings.rounds = 5;
     else if (gameId === 'hidden-treasure') room.settings.rounds = 3;
     else if (gameId === 'card-match') room.settings.cardCount = normalizeCardCount(room.settings.cardCount ?? 32);
+    this.maybeAutoTeamMode(room);
+    this.ensureTeamAssignments(room);
     this.resetReady(room);
     this.broadcastRoom(room);
   }
@@ -745,7 +890,12 @@ export class RoomManager {
     if (room.phase === 'playing' && !tttDone) return;
     const p = room.players.get(userId);
     if (!p || p.isBot || p.spectator) return;
-    if (p.lateJoiner) { p.lateJoiner = false; p.ready = true; this.broadcastRoom(room); return; }
+    if (p.lateJoiner) {
+      p.lateJoiner = false; p.ready = true;
+      if (this.maybeAutoTeamMode(room)) this.resetReady(room);
+      this.ensureTeamAssignments(room);
+      this.broadcastRoom(room); return;
+    }
     p.ready = !p.ready;
     this.broadcastRoom(room);
   }
@@ -758,9 +908,19 @@ export class RoomManager {
     if (room.phase === 'playing' && !tttDone) return;
     const p = room.players.get(userId);
     if (!p || p.isBot) return;
-    if (p.lateJoiner) { p.lateJoiner = false; p.spectator = false; p.ready = false; this.broadcastRoom(room); return; }
+    if (p.lateJoiner) {
+      p.lateJoiner = false; p.spectator = false; p.ready = false;
+      this.maybeAutoTeamMode(room);
+      this.ensureTeamAssignments(room);
+      this.broadcastRoom(room); return;
+    }
     p.spectator = !p.spectator;
-    if (!p.spectator) p.ready = false; // back in: confirm readiness again
+    if (p.spectator) p.team = null; // spectators are not on a team
+    if (!p.spectator) {
+      p.ready = false; // back in: confirm readiness again
+      this.maybeAutoTeamMode(room);
+      this.ensureTeamAssignments(room);
+    }
     this.broadcastRoom(room);
   }
 
@@ -771,6 +931,7 @@ export class RoomManager {
     room.phase = 'lobby';
     room.gameState = null;
     room.lastResults = null;
+    room.matchTeams = null;
     room.matchParticipants = null;
     this.resetReady(room);
     this.broadcastRoom(room);
@@ -896,6 +1057,13 @@ export class RoomManager {
       };
     }
 
+    const teamMatch = room.teamMode && this.isTeamGame(cat.id);
+    if (teamMatch) {
+      this.ensureTeamAssignments(room);
+      const balanceError = this.teamBalanceError(room);
+      if (balanceError) return balanceError;
+    }
+
     this.clearTimers(room);
     room.phase = 'playing';
     room.lastResults = null;
@@ -924,10 +1092,14 @@ export class RoomManager {
     for (const id of room.matchParticipants) {
       const pl = room.players.get(id);
       if (pl) {
-        room.matchParticipantInfo[id] = { id: pl.id, name: pl.name, avatar: pl.avatar, color: pl.color, isBot: pl.isBot };
+        room.matchParticipantInfo[id] = { id: pl.id, name: pl.name, avatar: pl.avatar, color: pl.color, isBot: pl.isBot, team: teamMatch ? (pl.team || null) : null };
         room.matchStartScores[id] = pl.score || 0;
       }
     }
+
+    room.matchTeams = teamMatch
+      ? Object.fromEntries([...room.matchParticipants].map((id) => [id, room.players.get(id)?.team || null]))
+      : null;
 
     switch (cat.id) {
       case 'draw-guess':
@@ -1732,7 +1904,20 @@ export class RoomManager {
   }
 
   teamAward(room, gs, pts, bonusUserId = null, bonus = 0) {
-    // Team points go to human participants from match start (incl. a
+    // Team match: the scoring player's whole team (humans + bots) earns the
+    // points, the scorer earns the bonus; the other team earns nothing.
+    // A collective award with no scorer earns nothing in a team match.
+    if (room.matchTeams) {
+      const team = bonusUserId ? room.matchTeams[bonusUserId] : null;
+      if (!team) return;
+      for (const id of Object.keys(room.matchTeams)) {
+        if (room.matchTeams[id] === team && room.players.has(id)) {
+          this.addScore(room, gs, id, pts + (id === bonusUserId ? bonus : 0));
+        }
+      }
+      return;
+    }
+    // Co-op points go to human participants from match start (incl. a
     // participant briefly disconnected), never spectators/late joiners.
     for (const p of this.getHumanPlayers(room).filter((pl) => this.canPlay(room, pl.id))) {
       this.addScore(room, gs, p.id, pts + (p.id === bonusUserId ? bonus : 0));
@@ -1821,7 +2006,7 @@ export class RoomManager {
     if (won) {
       const pts = 60 + (gs.maxAttempts - gs.guesses.length) * 15;
       this.teamAward(room, gs, pts, winnerId, 30);
-      if (winnerId && room.players.get(winnerId)?.isBot) this.addScore(room, gs, winnerId, pts + 30);
+      if (!room.matchTeams && winnerId && room.players.get(winnerId)?.isBot) this.addScore(room, gs, winnerId, pts + 30);
     }
     this.schedule(room, () => this.nextCodeRound(room), 4000);
     this.broadcastRoom(room);
@@ -1907,7 +2092,7 @@ export class RoomManager {
       const elapsed = Math.floor((Date.now() - gs.startedAt) / 1000);
       const pts = Math.max(30, 150 - elapsed * 4);
       this.teamAward(room, gs, pts, winnerId, 40);
-      if (winnerId && room.players.get(winnerId)?.isBot) this.addScore(room, gs, winnerId, pts + 40);
+      if (!room.matchTeams && winnerId && room.players.get(winnerId)?.isBot) this.addScore(room, gs, winnerId, pts + 40);
     }
     this.schedule(room, () => this.nextPixelRound(room), 3500);
     this.broadcastRoom(room);
@@ -1985,7 +2170,7 @@ export class RoomManager {
       if (room.gameState?.type !== 'word-chain' || room.gameState.subPhase !== 'playing') return;
       gs.subPhase = 'round_end';
       gs.endsAt = Date.now() + 4000;
-      this.teamAward(room, gs, gs.chain.length * 5);
+      this.teamAward(room, gs, gs.chain.length * 5, gs.chain[gs.chain.length - 1]?.by || null);
       this.schedule(room, () => this.finishGame(room, gs.matchScores), 4000);
       this.broadcastRoom(room);
     }, this.wordChainTurnSeconds(gs) * 1000);
@@ -2108,7 +2293,7 @@ export class RoomManager {
       gs.subPhase = 'round_end';
       gs.currentPlayerId = null;
       gs.endsAt = Date.now() + 1600;
-      this.teamAward(room, gs, 20);
+      this.teamAward(room, gs, 20, userId);
       this.schedule(room, () => this.nextMemoryRound(room), 1600);
       this.broadcastRoom(room);
       return;
@@ -2300,7 +2485,7 @@ export class RoomManager {
     if (winnerId) {
       const pts = [150, 100, 60][cluesAtWin - 1] || 60;
       this.teamAward(room, gs, pts, winnerId, 40);
-      if (winnerId && room.players.get(winnerId)?.isBot) this.addScore(room, gs, winnerId, pts + 40);
+      if (!room.matchTeams && winnerId && room.players.get(winnerId)?.isBot) this.addScore(room, gs, winnerId, pts + 40);
     }
     this.schedule(room, () => this.nextWhoRound(room), 4000);
     this.broadcastRoom(room);
@@ -2414,7 +2599,7 @@ export class RoomManager {
       result = 'treasure';
       gs.treasuresFound += 1;
       this.teamAward(room, gs, 40, userId, 30);
-      if (room.players.get(userId)?.isBot) this.addScore(room, gs, userId, 70);
+      if (!room.matchTeams && room.players.get(userId)?.isBot) this.addScore(room, gs, userId, 70);
     } else if (gs.bombs.includes(index)) {
       result = 'bomb';
       gs.digsLeft = Math.max(0, gs.digsLeft - 1); // bomb costs an extra dig
@@ -2428,7 +2613,7 @@ export class RoomManager {
       this.clearTimers(room);
       gs.subPhase = 'round_end';
       gs.endsAt = Date.now() + 4500;
-      if (gs.treasuresFound >= gs.treasures.length) this.teamAward(room, gs, 50);
+      if (gs.treasuresFound >= gs.treasures.length) this.teamAward(room, gs, 50, userId);
       this.schedule(room, () => this.nextTreasureRound(room), 4500);
     } else {
       this.armTreasureTimer(room);
@@ -2651,19 +2836,31 @@ export class RoomManager {
           color: p.color,
           isBot: p.isBot,
           matchScore: matchScores[p.id] || 0,
+          team: room.matchTeams ? (room.matchTeams[id] || null) : null,
           totalScore: room.players.get(id)?.score || 0,
         };
       })
       .sort((a, b) => b.matchScore - a.matchScore || b.totalScore - a.totalScore);
 
+    let teams = null;
+    if (room.matchTeams) {
+      const totals = this.teamScores(room, matchScores);
+      teams = {
+        blue: { score: totals.blue, memberIds: participantIds.filter((id) => room.matchTeams[id] === 'blue') },
+        red: { score: totals.red, memberIds: participantIds.filter((id) => room.matchTeams[id] === 'red') },
+        winner: totals.blue === totals.red ? 'tie' : (totals.blue > totals.red ? 'blue' : 'red'),
+      };
+    }
     room.lastResults = {
       gameId: room.selectedGameId,
       ranking,
+      teams,
     };
     this.awardLeaderboard(room, ranking);
     this.resetReady(room); // play again needs everyone ready again
     room.matchParticipants = null;
     room.matchStartScores = null;
+    room.matchTeams = null;
     room.gameState = null;
     this.broadcastRoom(room);
   }
@@ -2733,7 +2930,13 @@ export class RoomManager {
   sanitizeGameStateForUser(room, userId) {
     const state = this.sanitizeGameStateRaw(room, userId);
     if (!state) return null;
-    return { ...state, ...this.spectateInfo(room, userId) };
+    const out = { ...state, ...this.spectateInfo(room, userId) };
+    if (room.matchTeams) {
+      out.teamMode = true;
+      out.playerTeams = room.matchTeams;
+      out.teamScores = this.teamScores(room, room.gameState?.matchScores || {});
+    }
+    return out;
   }
 
   sanitizeGameStateRaw(room, userId) {
@@ -2944,6 +3147,7 @@ export class RoomManager {
       avatar: p.avatar,
       color: p.color,
       ready: p.ready,
+      team: p.team || null,
       spectator: !!p.spectator,
       lateJoiner: !!p.lateJoiner,
       score: p.score,
@@ -2959,6 +3163,7 @@ export class RoomManager {
         hostId: room.hostId,
         phase: room.phase,
         selectedGameId: room.selectedGameId,
+        teamMode: !!room.teamMode && this.isTeamGame(room.selectedGameId),
         settings: room.settings,
         players: playersList,
         chat: room.chat,

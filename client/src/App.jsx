@@ -420,6 +420,17 @@ export default function App() {
   const notReadyNames = connectedHumans.filter((p) => !p.ready).map((p) => p.name);
   // Single shared ready fraction: results, setup and player list must agree.
   const readyFraction = `${readyCount}/${connectedHumans.length}`;
+  // Team mode (co-op «جديد ✨» games): server-authoritative, host-controlled.
+  const teamGame = room?.catalog?.find((g) => g.id === room.selectedGameId)?.category === 'new';
+  const teamMode = !!room?.teamMode && teamGame;
+  const teamPlayers = (room?.players || []).filter((p) => p.isBot || (p.connected !== false && !p.spectator && !p.lateJoiner));
+  const teamCounts = {
+    blue: teamPlayers.filter((p) => p.team === 'blue').length,
+    red: teamPlayers.filter((p) => p.team === 'red').length,
+  };
+  const teamInvalid = teamMode && (teamCounts.blue === 0 || teamCounts.red === 0
+    || Math.abs(teamCounts.blue - teamCounts.red) > 1);
+  const teamLabel = (team) => (team === 'blue' ? `🔵 ${t.teamBlue}` : `🔴 ${t.teamRed}`);
   const tttDone = room?.gameState?.type === 'tic-tac-toe' && room.gameState.winner !== null;
   const canToggleReady = !!room && (room.phase !== 'playing' || tttDone);
   const toggleReady = () => {
@@ -958,6 +969,63 @@ export default function App() {
               </div>
 
 
+              {teamGame && (
+                <div className="setting-box team-panel">
+                  <label>{t.teamMode}</label>
+                  <div className="chip-group">
+                    <button
+                      className={`chip ${!teamMode ? 'active' : ''}`}
+                      disabled={!isHost}
+                      aria-pressed={!teamMode}
+                      onClick={() => socketRef.current?.emit('room:set_team_mode', { enabled: false })}
+                    >
+                      {t.teamOff}
+                    </button>
+                    <button
+                      className={`chip ${teamMode ? 'active' : ''}`}
+                      disabled={!isHost}
+                      aria-pressed={teamMode}
+                      onClick={() => socketRef.current?.emit('room:set_team_mode', { enabled: true })}
+                    >
+                      {t.teamOn}
+                    </button>
+                    {teamMode && isHost && (
+                      <button className="btn btn-ghost btn-sm" onClick={() => socketRef.current?.emit('room:shuffle_teams')}>
+                        {t.teamShuffle}
+                      </button>
+                    )}
+                  </div>
+                  {teamMode ? (
+                    <>
+                      <div className="team-columns">
+                        {['blue', 'red'].map((team) => (
+                          <div key={team} className={`team-col ${team}`}>
+                            <div className="team-col-title">{teamLabel(team)} ({teamCounts[team]})</div>
+                            {teamPlayers.filter((p) => p.team === team).map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                className="team-member"
+                                disabled={!isHost}
+                                title={isHost ? t.teamSwitch : undefined}
+                                aria-label={isHost ? `${t.teamSwitch}: ${p.name}` : p.name}
+                                onClick={() => socketRef.current?.emit('room:assign_team', { targetId: p.id })}
+                              >
+                                {p.name}{p.isBot ? ` (${t.botBadge})` : ''}{p.id === myId ? ` (${t.youBadge})` : ''}
+                              </button>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                      {isHost && <div className="team-hint">{t.teamTapHint}</div>}
+                      {teamInvalid && <div role="alert" className="team-warning">⚠️ {t.teamImbalanced}</div>}
+                    </>
+                  ) : (
+                    <div className="team-hint">{t.teamAutoHint}</div>
+                  )}
+                </div>
+              )}
+
               {startError && (
                 <div style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(237,66,69,0.16)', color: '#fca5a5', fontSize: 13, marginBottom: 14 }}>
                   {startError}
@@ -975,7 +1043,7 @@ export default function App() {
                   <button
                     className="btn btn-success"
                     style={{ padding: '12px 26px', fontSize: 15, minHeight: 52 }}
-                    disabled={!allReady}
+                    disabled={!allReady || teamInvalid}
                     onClick={handleStartGame}
                   >
                     <Play size={17} /> {allReady ? t.startGame : `${t.waitingReady} (${readyFraction})`}
@@ -1022,6 +1090,13 @@ export default function App() {
                         .join(lang === 'ar' ? '، ' : ', ')}
                     </div>
                   )}
+                </div>
+              )}
+              {room.gameState.teamMode && room.gameState.teamScores && (
+                <div className="team-score-bar" role="status">
+                  <span className="team-score blue">🔵 {t.teamBlue} {room.gameState.teamScores.blue}</span>
+                  <span className="team-score-sep">—</span>
+                  <span className="team-score red">{room.gameState.teamScores.red} {t.teamRed} 🔴</span>
                 </div>
               )}
               <TimedGame endsAt={room.gameState.endsAt} phase={room.phase} serverOffsetRef={serverOffsetRef}>{(timeLeft) => (
@@ -1074,6 +1149,19 @@ export default function App() {
             <div className="panel results-panel" style={{ margin: '0 auto', textAlign: 'center' }}>
               <Trophy size={48} color="#fbbf24" style={{ marginBottom: 10 }} />
               <h2 style={{ fontSize: 24, marginBottom: 18 }}>{t.resultsTitle}</h2>
+              {room.lastResults.teams && (
+                <div className={`team-result ${room.lastResults.teams.winner}`} role="status">
+                  {room.lastResults.teams.winner === 'tie'
+                    ? `🤝 ${t.teamTie}`
+                    : `🏆 ${t.teamWinner}: ${teamLabel(room.lastResults.teams.winner)}`}
+                  <div className="team-result-scores">
+                    <span>🔵 {t.teamBlue} {room.lastResults.teams.blue.score}</span>
+                    <span>—</span>
+                    <span>{room.lastResults.teams.red.score} {t.teamRed} 🔴</span>
+                  </div>
+                </div>
+              )}
+              {teamInvalid && <div role="alert" className="team-warning">⚠️ {t.teamImbalanced}</div>}
               {room.lastResults.ranking.filter((r) => !r.isBot).length < 2 && (
                 <div style={{ color: 'var(--text-muted)', fontWeight: 700, fontSize: 13, marginBottom: 14 }}>
                   {lang === 'ar' ? 'نقاطك ضد البوتات تنحسب في مجموع الجلسة، بس ما تنحسب في الصدارة إلا إذا لعبت مع لاعب حقيقي ثاني.' : 'Points vs bots count in your session total, but only count on the leaderboard when you play with another real player.'}
@@ -1105,7 +1193,10 @@ export default function App() {
                       {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
                     </span>
                     <PlayerAvatar player={p} />
-                    <div className="results-name" style={{ flex: 1, textAlign: 'start', fontWeight: 800 }}>{p.name}</div>
+                    <div className="results-name" style={{ flex: 1, textAlign: 'start', fontWeight: 800 }}>
+                      {p.name}
+                      {p.team && <span className={`mini-tag team-badge ${p.team}`}>{teamLabel(p.team)}</span>}
+                    </div>
                     <div className="results-points" style={{ textAlign: 'end' }}>
                       <div style={{ fontWeight: 900, color: '#57f287' }}>+{p.matchScore} {t.matchPts}</div>
                       <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{t.totalPts}: {room.players?.find((pl) => pl.id === p.id)?.score ?? p.totalScore}</div>
@@ -1124,7 +1215,7 @@ export default function App() {
               )}
               {isHost && (
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-                  <button className="btn btn-success" style={{ minHeight: 52 }} disabled={!allReady} onClick={handleStartGame}>
+                  <button className="btn btn-success" style={{ minHeight: 52 }} disabled={!allReady || teamInvalid} onClick={handleStartGame}>
                     <Play size={16} /> {allReady ? t.playAgain : `${t.waitingReady} (${readyFraction})`}
                   </button>
                   <button className="btn btn-ghost" onClick={() => socketRef.current?.emit('room:back_to_lobby')}>
@@ -1186,6 +1277,19 @@ export default function App() {
                           </span>
                         )}
                         {p.isBot && <span className="mini-tag bot">{t.botBadge}</span>}
+                        {teamMode && p.team && !p.spectator && (isHost && room.phase !== 'playing' ? (
+                          <button
+                            type="button"
+                            className={`mini-tag team-badge team-badge-btn ${p.team}`}
+                            title={t.teamSwitch}
+                            aria-label={`${t.teamSwitch}: ${p.name}`}
+                            onClick={() => socketRef.current?.emit('room:assign_team', { targetId: p.id })}
+                          >
+                            {teamLabel(p.team)}
+                          </button>
+                        ) : (
+                          <span className={`mini-tag team-badge ${p.team}`}>{teamLabel(p.team)}</span>
+                        ))}
                         {!p.isBot && p.lateJoiner && (
                           <span className="mini-tag spectator-badge">{t.lateBadge}</span>
                         )}

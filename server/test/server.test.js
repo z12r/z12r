@@ -1528,3 +1528,137 @@ test('card-match: solo with bot completes; layout does not repeat in room', () =
   assert.notEqual(room.gameState.cards.map(cardIdentityKey).join(','), layout1);
   rooms.clearTimers(room);
 });
+
+test('team mode: auto-on at 4 humans, assign/shuffle/balance, host-only, spectator unassigned', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'teams-auto', [
+    { id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' },
+  ]);
+  rooms.selectGame(room, 'a', 'card-match');
+  assert.equal(room.teamMode, false, 'no auto team mode below 4 humans');
+  rooms.joinRoom(fakeSocket('s-d'), { roomId: 'teams-auto', user: { id: 'd', name: 'D' } });
+  assert.equal(room.teamMode, true, 'team selection appears automatically at 4 humans');
+  assert.deepEqual(rooms.teamCounts(room), { blue: 2, red: 2 });
+
+  // Non-host cannot toggle, assign, or shuffle.
+  assert.equal(rooms.setTeamMode(room, 'b', false).ok, false);
+  assert.equal(rooms.assignTeam(room, 'b', 'c').ok, false);
+  assert.equal(rooms.shuffleTeams(room, 'b').ok, false);
+  assert.equal(room.teamMode, true);
+
+  // Host tap switches a player; imbalance blocks start with a clear error.
+  readyAll(room);
+  assert.equal(rooms.assignTeam(room, 'a', 'b', room.players.get('a').team).ok, true);
+  assert.equal(room.players.get('a').ready, false, 'changing teams resets readiness');
+  assert.deepEqual(rooms.teamCounts(room), { blue: 3, red: 1 });
+  readyAll(room);
+  const blocked = rooms.startGame(room, 'a');
+  assert.equal(blocked.code, 'team_imbalance');
+  assert.match(blocked.errorAr, /التيمات مو متوازنة/);
+  assert.equal(room.phase, 'setup');
+
+  // Shuffle rebalances 2v2.
+  assert.equal(rooms.shuffleTeams(room, 'a').ok, true);
+  assert.deepEqual(rooms.teamCounts(room), { blue: 2, red: 2 });
+
+  // Spectator has no team and is excluded from the match snapshot.
+  rooms.toggleSpectator(room, 'd');
+  assert.equal(room.players.get('d').team, null);
+  readyAll(room);
+  assert.equal(rooms.startGame(room, 'a').ok, true);
+  assert.equal(room.matchParticipants.size, 3);
+  assert.equal(room.matchTeams.d, undefined, 'spectator not in match teams');
+  rooms.clearTimers(room);
+  rooms.backToLobby(room, 'a');
+
+  // Host turning it off sticks: a 5th human does not re-enable it.
+  rooms.selectGame(room, 'a', 'card-match');
+  rooms.toggleSpectator(room, 'd'); // back to playing
+  assert.ok(room.players.get('d').team, 'returning player gets a team');
+  assert.equal(rooms.setTeamMode(room, 'a', false).ok, true);
+  rooms.joinRoom(fakeSocket('s-e'), { roomId: 'teams-auto', user: { id: 'e', name: 'E' } });
+  assert.equal(room.teamMode, false, 'host off choice is respected');
+
+  // Team mode is co-op only.
+  rooms.selectGame(room, 'a', 'trivia-clash');
+  assert.equal(rooms.setTeamMode(room, 'a', true).ok, false);
+});
+
+test('team mode: bots fill teams (2 humans + 2 bots), bot can be moved', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'teams-bots', [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+  rooms.selectGame(room, 'a', 'pixel-reveal');
+  rooms.addDemoBot(room, 'a');
+  rooms.addDemoBot(room, 'a');
+  assert.equal(rooms.setTeamMode(room, 'a', true).ok, true);
+  assert.deepEqual(rooms.teamCounts(room), { blue: 2, red: 2 });
+  const bots = [...room.players.values()].filter((p) => p.isBot);
+  assert.ok(bots.every((p) => p.team === 'blue' || p.team === 'red'), 'bots are on teams');
+  const bot = bots[0];
+  const before = bot.team;
+  assert.equal(rooms.assignTeam(room, 'a', bot.id).ok, true);
+  assert.notEqual(bot.team, before, 'host can move a bot to the other team');
+  rooms.assignTeam(room, 'a', bot.id); // move back to balanced
+  assert.deepEqual(rooms.teamCounts(room), { blue: 2, red: 2 });
+});
+
+test('team mode cards: turns alternate teams, totals aggregate, results name winning team', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'teams-cards', [
+    { id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }, { id: 'd', name: 'D' },
+  ]);
+  rooms.selectGame(room, 'a', 'card-match');
+  assert.equal(room.teamMode, true);
+  // Blue = A+B, Red = C+D (join order would give A,B,C,D turns).
+  rooms.assignTeam(room, 'a', 'a', 'blue'); rooms.assignTeam(room, 'a', 'b', 'blue');
+  rooms.assignTeam(room, 'a', 'c', 'red'); rooms.assignTeam(room, 'a', 'd', 'red');
+  rooms.updateSettings(room, 'a', { cardCount: 8 });
+  readyAll(room);
+  assert.equal(rooms.startGame(room, 'a').ok, true);
+  const gs = room.gameState;
+  assert.deepEqual(gs.turnOrder, ['a', 'c', 'b', 'd'], 'turns alternate blue/red');
+  // A (blue) flips a matching pair twice (extra turn on match).
+  for (let pair = 0; pair < 2; pair += 1) {
+    const first = gs.cards.findIndex((c) => !c.matched);
+    const mate = gs.cards.findIndex((c, i) => i !== first && !c.matched
+      && cardIdentityKey(c) === cardIdentityKey(gs.cards[first]));
+    rooms.flipCard(room, 'a', first);
+    rooms.flipCard(room, 'a', mate);
+  }
+  assert.equal(gs.matchScores.a, 20);
+  const view = rooms.sanitizeGameStateForUser(room, 'c');
+  assert.equal(view.teamMode, true);
+  assert.deepEqual(view.teamScores, { blue: 20, red: 0 }, 'live team totals aggregate members');
+  rooms.clearTimers(room);
+  rooms.finishGame(room, gs.matchScores);
+  assert.equal(room.lastResults.teams.winner, 'blue');
+  assert.equal(room.lastResults.teams.blue.score, 20);
+  assert.equal(room.lastResults.teams.red.score, 0);
+  assert.equal(room.lastResults.ranking.find((r) => r.id === 'a').team, 'blue');
+  assert.equal(room.matchTeams, null, 'match team snapshot cleared after results');
+});
+
+test('team mode pixel-reveal: scoring team earns points, other team earns nothing', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'teams-pixel', [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }]);
+  rooms.selectGame(room, 'a', 'pixel-reveal');
+  rooms.addDemoBot(room, 'a');
+  rooms.addDemoBot(room, 'a');
+  rooms.setTeamMode(room, 'a', true);
+  const bots = [...room.players.values()].filter((p) => p.isBot);
+  rooms.assignTeam(room, 'a', 'a', 'blue'); rooms.assignTeam(room, 'a', bots[0].id, 'blue');
+  rooms.assignTeam(room, 'a', 'b', 'red'); rooms.assignTeam(room, 'a', bots[1].id, 'red');
+  readyAll(room);
+  assert.equal(rooms.startGame(room, 'a').ok, true);
+  const gs = room.gameState;
+  rooms.submitPixelGuess(room, 'a', gs.scene.ar);
+  assert.equal(gs.subPhase, 'round_end');
+  assert.ok(gs.matchScores.a > 0, 'guesser scores');
+  assert.ok(gs.matchScores[bots[0].id] > 0, 'bot teammate scores with the team');
+  assert.equal(gs.matchScores.b || 0, 0, 'opposing human earns nothing');
+  assert.equal(gs.matchScores[bots[1].id] || 0, 0, 'opposing bot earns nothing');
+  const view = rooms.sanitizeGameStateForUser(room, 'b');
+  assert.equal(view.teamScores.blue, (gs.matchScores.a || 0) + (gs.matchScores[bots[0].id] || 0));
+  assert.equal(view.teamScores.red, 0);
+  rooms.clearTimers(room);
+});
