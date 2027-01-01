@@ -10,7 +10,6 @@ import {
   UserSearch,
   Hash,
   Zap,
-  Crown,
   Users,
   Volume2,
   VolumeX,
@@ -1190,7 +1189,7 @@ export default function App() {
                         <span>{p.name}</span>
                         {p.id === room.hostId && (
                           <span className="mini-tag host">
-                            <Crown size={10} style={{ verticalAlign: -1 }} /> {t.hostBadge}
+                            {t.hostBadge}
                           </span>
                         )}
                         {p.isBot && <span className="mini-tag bot">{t.botBadge}</span>}
