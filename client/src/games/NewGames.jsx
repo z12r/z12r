@@ -169,7 +169,7 @@ export function PixelRevealGame({ socket, room, myId, lang, timeLeft }) {
           filter: `blur(${blur}px) saturate(1.4)`,
           transform: gs.flip ? 'scaleX(-1)' : 'none',
         }}>{(gs.emoji || '').repeat(gs.sceneCount || 1)}</div>
-        <div style={{ fontWeight: 800, color: '#fff', textShadow: '0 1px 6px rgba(0,0,0,.6)' }}>
+        <div style={{ fontWeight: 800, color: '#fff' }}>
           {ar(lang) ? gs.modifier?.ar : gs.modifier?.en}
         </div>
       </div>
@@ -314,7 +314,6 @@ export function MemorySequenceGame({ socket, room, myId, lang, timeLeft }) {
               opacity: flash === i ? 1 : 0.38,
               border: flash === i ? '4px solid #fff' : '4px solid transparent',
               color: '#fff', fontWeight: 900, fontSize: 17,
-              textShadow: '0 1px 4px rgba(0,0,0,.55)',
             }}
           >
             {ar(lang) ? pad.ar : pad.en}

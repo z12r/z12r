@@ -443,7 +443,7 @@ test('reaction target color is hidden until go; tic-tac-toe state is explicit', 
   assert.equal(rooms.sanitizeGameStateForUser(room, 'a').secret, undefined);
 });
 
-test('rate limits: chat burst, reactions, code cooldown, pixel cooldown, price lock', () => {
+test('rate limits: chat burst, code cooldown, pixel cooldown, price lock', () => {
   const rooms = manager();
   const { room } = roomWith(rooms, 'rl', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
   for (let i = 0; i < 50; i += 1) rooms.handleChat(room, '11111', `msg ${i}`);
@@ -1690,10 +1690,12 @@ test('audit fixes: malformed pad/price/chat inputs ignored, trivia answer not le
   rooms.submitPriceGuess(room, '11111', true);
   assert.equal(room.gameState.guesses['11111'], undefined, 'boolean price ignored');
   room.selectedGameId = 'trivia-clash';
-  room.gameState = { type: 'trivia-clash', subPhase: 'question', question: { options: [{ ar: 'الرياض', en: 'Riyadh' }, { ar: 'جدة', en: 'Jeddah' }], answerIndex: 0 }, answers: {}, matchScores: {} };
+  room.gameState = { type: 'trivia-clash', subPhase: 'question', currentQuestion: { optionsAr: ['الرياض', 'جدة'], optionsEn: ['Riyadh', 'Jeddah'], answer: 0 }, answers: {}, matchScores: {} };
   const before = room.chat.length;
   rooms.handleChat(room, '22222', 'الرياض');
   assert.equal(room.chat.length, before, 'correct trivia answer blocked from chat');
+  rooms.handleChat(room, '22222', 'أكيد الجواب الرياض يا جماعة');
+  assert.equal(room.chat.length, before, 'sentence containing trivia answer blocked from chat');
   rooms.handleChat(room, '22222', { evil: true });
   assert.equal(room.chat.length, before, 'object chat ignored');
 });
@@ -1719,4 +1721,60 @@ test('audit fixes: card-match ends when everyone AFK; TTT extra humans do not bl
   assert.equal(rooms2.startGame(r2, '11111').ok, true);
   assert.equal(r2.players.get('33333').lateJoiner, true, 'extra human spectates TTT');
   rooms2.clearTimers(r2);
+});
+
+test('full-audit 2027-01-01: secret containment in chat/clue, memory cap, price tie, cooldown rotation, room cap', async () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'audit2', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }, { id: '33333', name: 'C' }]);
+  room.phase = 'playing';
+  room.matchParticipants = new Set(['11111', '22222', '33333']);
+  // Impostor clue containing the word (or a sentence with it) is rejected, slot stays open.
+  room.gameState = { type: 'impostor-word', round: 1, totalRounds: 1, subPhase: 'clues', impostorId: '33333', wordObj: { wordAr: 'المصنع', wordEn: 'Factory', catAr: 'x', catEn: 'x' }, clues: {}, votes: {}, matchScores: {}, endsAt: null };
+  rooms.submitImpostorClue(room, '11111', 'شيء مثل المصنع تقريبًا');
+  assert.equal(room.gameState.clues['11111'], undefined, 'clue containing secret rejected');
+  assert.ok(room.gameState.clueNotice, 'clue rejection notice set');
+  rooms.submitImpostorClue(room, '11111', 'مكان شغل كبير');
+  assert.equal(room.gameState.clues['11111'], 'مكان شغل كبير', 'clean clue accepted after rejection');
+  // Draw: artist sentence containing the word never reaches chat; guesser sentence counts.
+  room.selectedGameId = 'draw-guess';
+  room.gameState = { type: 'draw-guess', round: 1, totalRounds: 1, subPhase: 'drawing', artistId: '11111', wordChoices: [], word: { ar: 'قارب', en: 'Boat', catAr: 'x', catEn: 'x' }, strokes: [], guessedIds: [], roundScores: {}, matchScores: {}, endsAt: null };
+  const chatBefore = room.chat.length;
+  rooms.handleChat(room, '11111', 'الكلمة هي قارب يا جماعة');
+  assert.equal(room.chat.length, chatBefore, 'artist sentence leak blocked');
+  rooms.handleChat(room, '22222', 'أظنها قارب');
+  assert.ok(room.gameState.guessedIds.includes('22222'), 'guesser sentence containing word counts');
+  // Memory: completing length-15 sequence finishes the match (win cap).
+  room.gameState = { type: 'memory-sequence', round: 15, totalRounds: 0, subPhase: 'input', sequence: Array(15).fill(0), pressIndex: 14, currentPlayerId: '11111', lastPressed: null, failed: false, matchScores: {}, endsAt: null };
+  rooms.pressMemoryPad(room, '11111', 0);
+  assert.equal(room.gameState.completed, true, 'memory win cap completes');
+  rooms.clearTimers(room);
+  // Price: equal closeness = equal points.
+  room.gameState = { type: 'guess-price', round: 1, totalRounds: 1, subPhase: 'playing', product: { ar: 'x', en: 'x', min: 1, max: 200 }, price: 100, guesses: { '11111': 90, '22222': 110 }, roundGains: {}, matchScores: {}, endsAt: null };
+  rooms.finishPriceRound(room);
+  assert.equal(room.gameState.roundGains['11111'], room.gameState.roundGains['22222'], 'price tie equal points');
+  rooms.clearTimers(room);
+  // Reaction: everyone false-starts ends the round immediately.
+  room.gameState = { type: 'reaction-arena', round: 1, totalRounds: 5, subPhase: 'waiting', goAt: null, targetColor: 'green', times: {}, roundWinnerId: null, matchScores: {}, endsAt: null };
+  rooms.tapReaction(room, '11111', 'green');
+  rooms.tapReaction(room, '22222', 'green');
+  rooms.tapReaction(room, '33333', 'green');
+  assert.equal(room.gameState.subPhase, 'round_end', 'all false-start ends reaction round');
+  rooms.clearTimers(room);
+  // Cooldown is per-user: rotating partner does not reset it.
+  const lb = { persistent: false, awardMatchAsync: async () => true };
+  const rooms2 = new RoomManager({ to() { return { emit() {} }; } }, lb);
+  const mk = (id) => ({ roomId: id, phase: 'results', matchStartedAt: Date.now(), currentMatchId: `m-${id}`, matchAwarded: false, gameState: null, lastResults: null });
+  const r1 = mk('c1'); rooms2.rooms.set('c1', r1);
+  assert.equal(await rooms2.awardLeaderboard(r1, [{ id: '11111', matchScore: 10 }, { id: '22222', matchScore: 5 }]), true);
+  const r2 = mk('c2'); rooms2.rooms.set('c2', r2);
+  assert.equal(await rooms2.awardLeaderboard(r2, [{ id: '11111', matchScore: 10 }, { id: '33333', matchScore: 5 }]), false, 'partner rotation still cooled down');
+  assert.equal(r2.leaderboardNotice.code, 'cooldown');
+  // Rooms per user cap.
+  const rooms3 = manager();
+  for (let i = 0; i < 5; i += 1) {
+    const res = rooms3.joinRoom(fakeSocket(`cap-${i}`), { roomId: `cap-room-${i}`, user: { id: '99999', name: 'Cap' } });
+    assert.ok(!res.error, `room ${i} ok`);
+  }
+  const sixth = rooms3.joinRoom(fakeSocket('cap-6'), { roomId: 'cap-room-6', user: { id: '99999', name: 'Cap' } });
+  assert.ok(sixth.error, 'sixth room for same user rejected');
 });

@@ -72,7 +72,7 @@ export default function ReactionArenaGame({ socket, room, myId, lang }) {
           }
         }}
         disabled={gs.subPhase === 'round_end' || myTime !== undefined || gs.spectating}
-        style={{ touchAction: 'manipulation', background: `linear-gradient(135deg, ${padColor.hex}, ${padColor.hex}bb)` }}
+        style={{ touchAction: 'manipulation', '--pad-color': padColor.hex, background: padColor.hex }}
         aria-label={lang === 'ar' ? `اللون الظاهر ${padColor.ar}` : `Visible color ${padColor.en}`}
       >
         {myTime === 'false_start' ? (

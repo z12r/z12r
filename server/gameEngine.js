@@ -113,7 +113,7 @@ const ARABIC_DICTIONARY = (() => {
   WORD_CHAIN_STARTERS.forEach(addText);
   // Common everyday Arabic words the content banks may miss, so real words
   // are not rejected by the word-chain dictionary.
-  const COMMON = 'خباز نجار حداد سباك كهربائي مزارع صياد جزار حلاق خياط رسام كاتب شاعر مغني ممثل مخرج صحفي محامي قاضي شرطي جندي ضابط سائق طيار بحار عالم باحث مخترع ممرض صيدلي بيطري محاسب مدير موظف عامل فلاح راعي تاجر بائع مشتري زبون ضيف جار قريب غريب بيت باب نافذة شارع مدينة قرية جبل نهر بحر شمس قمر نجم سماء أرض ماء نار هواء شجرة زهرة وردة تفاح موز عنب برتقال خبز أرز لحم سمك دجاج بيض حليب جبن سكر ملح قهوة شاي عصير كتاب قلم ورقة دفتر مدرسة جامعة معلم طالب طبيب مهندس سيارة قطار طائرة سفينة دراجة هاتف حاسوب تلفاز ساعة مفتاح حقيبة حذاء قميص فستان قبعة نظارة كرسي طاولة سرير مرآة مصباح صابون منشفة فرشاة معجون كلب قطة حصان جمل أسد نمر فيل زرافة قرد أرنب ثعلب ذئب دب بطريق بومة صقر حمامة فراشة نحلة نملة عنكبوت سلحفاة ضفدع ثعبان تمساح قرش حوت أخطبوط سرطان رجل امرأة طفل صديق أخ أخت أب أم جد جدة ابن ابنة عائلة حب سلام فرح حزن خوف أمل حلم وقت يوم ليل صباح مساء سنة شهر أسبوع ساعة دقيقة ثانية صيف شتاء ربيع خريف مطر ثلج رياح سحاب برق رعد قوس لون أحمر أزرق أخضر أصفر أسود أبيض وردي بنفسجي برتقالي بني رمادي ذهبي فضي كبير صغير طويل قصير سريع بطيء قوي ضعيف جميل قبيح سعيد حزين ذكي غبي نشيط كسول غني فقير جديد قديم نظيف وسخ حار بارد لذيذ حلو مر حامض مالح كرة لعبة أغنية موسيقى رقص رسم صورة فيلم قصة رواية شعر مسرح سينما حديقة ملعب سوق متجر مطعم فندق مستشفى صيدلية مكتبة متحف جسر طريق نفق برج قلعة قصر مسجد كنيسة معبد هرم صحراء غابة جزيرة شاطئ ميناء مطار محطة مكتب شركة بنك مصنع مزرعة حقل بستان وادي كهف شلال بحيرة بركة بئر سد خيمة نار حطب حجر رمل تراب طين حديد ذهب فضة نحاس زجاج خشب بلاستيك قماش جلد صوف قطن حرير ورق حبر طباشير مسطرة مقص سكين ملعقة شوكة صحن كوب إبريق قدر مقلاة فرن ثلاجة غسالة مروحة مكيف مدفأة تلفون راديو كاميرا سماعة شاحن بطارية مصعد درج سقف جدار أرضية غرفة مطبخ حمام صالة شرفة حديقة سياج بوابة جرس قفل سلسلة حبل خيط إبرة زر جيب محفظة نقود بطاقة جواز تذكرة خريطة بوصلة منظار عدسة مرآة مشط عطر كريم شامبو';
+  const COMMON = 'خباز نجار حداد سباك كهربائي مزارع صياد جزار حلاق خياط رسام كاتب شاعر مغني ممثل مخرج صحفي محامي قاضي شرطي جندي ضابط سائق طيار بحار عالم باحث مخترع ممرض صيدلي بيطري محاسب مدير موظف عامل فلاح راعي تاجر بائع مشتري زبون ضيف جار قريب غريب بيت باب نافذة شارع مدينة قرية جبل نهر بحر شمس قمر نجم سماء أرض ماء نار هواء شجرة زهرة وردة تفاح موز عنب برتقال خبز أرز لحم سمك دجاج بيض حليب جبن سكر ملح قهوة شاي عصير كتاب قلم ورقة دفتر مدرسة جامعة معلم طالب طبيب مهندس سيارة قطار طائرة سفينة دراجة هاتف حاسوب تلفاز ساعة مفتاح حقيبة حذاء قميص فستان قبعة نظارة كرسي طاولة سرير مرآة مصباح صابون منشفة فرشاة معجون كلب قطة حصان جمل أسد نمر فيل زرافة قرد أرنب ثعلب ذئب دب بطريق بومة صقر حمامة فراشة نحلة نملة عنكبوت سلحفاة ضفدع ثعبان تمساح قرش حوت أخطبوط سرطان رجل امرأة طفل صديق أخ أخت أب أم جد جدة ابن ابنة عائلة حب سلام فرح حزن خوف أمل حلم وقت يوم ليل صباح مساء سنة شهر أسبوع ساعة دقيقة ثانية صيف شتاء ربيع خريف مطر ثلج رياح سحاب برق رعد قوس لون أحمر أزرق أخضر أصفر أسود أبيض وردي بنفسجي برتقالي بني رمادي ذهبي فضي كبير صغير طويل قصير سريع بطيء قوي ضعيف جميل قبيح سعيد حزين ذكي غبي نشيط كسول غني فقير جديد قديم نظيف وسخ حار بارد لذيذ حلو مر حامض مالح كرة لعبة أغنية موسيقى رقص رسم صورة فيلم قصة رواية شعر مسرح سينما حديقة ملعب سوق متجر مطعم فندق مستشفى صيدلية مكتبة متحف جسر طريق نفق برج قلعة قصر مسجد كنيسة معبد هرم صحراء غابة جزيرة شاطئ ميناء مطار محطة مكتب شركة بنك مصنع مزرعة حقل بستان وادي كهف شلال بحيرة بركة بئر سد خيمة نار حطب حجر رمل تراب طين حديد ذهب فضة نحاس زجاج خشب بلاستيك قماش جلد صوف قطن حرير ورق حبر طباشير مسطرة مقص سكين ملعقة شوكة صحن كوب إبريق قدر مقلاة فرن ثلاجة غسالة مروحة مكيف مدفأة تلفون راديو كاميرا سماعة شاحن بطارية مصعد درج سقف جدار أرضية غرفة مطبخ حمام صالة شرفة حديقة سياج بوابة جرس قفل سلسلة حبل خيط إبرة زر جيب محفظة نقود بطاقة جواز تذكرة خريطة بوصلة منظار عدسة مرآة مشط عطر كريم شامبو هدية هدايا لعبة ألعاب صديقة أصدقاء عائلة منزل غرفة نوم مطبخ حمام حديقة سيارة دراجة طائرة قطار سفينة هاتف كمبيوتر تلفزيون ثلاجة غسالة مكيف مروحة مصباح كرسي طاولة سرير خزانة مرآة ساعة نظارة حذاء قميص بنطلون فستان قبعة حقيبة محفظة مفتاح باب نافذة جدار سقف أرض شارع مدينة قرية جسر نفق برج قلعة مسجد مدرسة جامعة مستشفى صيدلية مكتبة متحف حديقة ملعب سوق مطعم فندق بنك شركة مكتب مطار محطة ميناء شاطئ جزيرة غابة صحراء جبل نهر بحر بحيرة شلال كهف وادي حقل مزرعة بستان';
   COMMON.split(' ').forEach(addText);
   return words;
 })();
@@ -134,6 +134,20 @@ export function guessMatches(text, ar, en) {
   return aliases.some((a) => norm === normalizeGuess(a));
 }
 
+// True when a sentence CONTAINS the secret (exact match alone let
+// "الكلمة هي قارب يا جماعة" leak the draw word into chat). Normalized
+// substring with a minimum length so tiny secrets do not false-positive
+// inside unrelated words.
+export function textContainsSecret(text, ar, en) {
+  const norm = normalizeGuess(text);
+  if (!norm) return false;
+  const candidates = [ar, en, ...(GUESS_ALIASES[ar] || [])];
+  return candidates.some((c) => {
+    const secret = normalizeGuess(c);
+    return norm === secret || (secret.length >= 3 && norm.includes(secret));
+  });
+}
+
 // Team mode (وضع التيمات): cooperative «جديد ✨» games can be played
 // blue vs red. Bots can be teammates; spectators sit out unassigned.
 export const TEAM_GAMES = new Set([
@@ -150,13 +164,15 @@ export const LEADERBOARD_AWARD_COOLDOWN_MS = 30000;
 // A natural match that actually took this long is legit play, not farming:
 // it always counts, even inside the cooldown window (quick rematches).
 export const LEADERBOARD_MIN_MATCH_MS = 15000;
+// Memory-sequence win cap (complete this length to finish the match).
+export const MEMORY_SEQUENCE_MAX = 15;
 
 export class RoomManager {
   constructor(io, leaderboard = null, options = {}) {
     this.io = io;
     this.rooms = new Map();
     this.leaderboard = leaderboard;
-    this.awardCooldowns = new Map(); // participant-set key -> last award ts (all rooms)
+    this.awardCooldowns = new Map(); // userId -> last award ts (all rooms; per-user stops partner rotation farming)
     this.random = typeof options.random === 'function' ? options.random : null;
   }
 
@@ -173,11 +189,14 @@ export class RoomManager {
     // Only matches that reach the natural results phase count; a host
     // aborting back to the lobby mid-match never awards points.
     if (room.phase !== 'results' && room.gameState?.type !== 'tic-tac-toe') return false;
-    const key = ranking.filter((r) => !r.isBot).map((r) => r.id).sort().join(',');
+    const humanIds = ranking.filter((r) => !r.isBot).map((r) => r.id);
+    const key = [...humanIds].sort().join(',');
     const now = Date.now();
     const matchMs = room.matchStartedAt ? now - room.matchStartedAt : 0;
     const legitDuration = matchMs >= LEADERBOARD_MIN_MATCH_MS;
-    const lastAwardAt = this.awardCooldowns.get(key) || 0;
+    // Per-user cooldown: rotating a third partner (A+B then A+C) must not
+    // reset the anti-farm window for A.
+    const lastAwardAt = Math.max(0, ...humanIds.map((id) => this.awardCooldowns.get(id) || 0));
     if (!legitDuration && now - lastAwardAt < LEADERBOARD_AWARD_COOLDOWN_MS) {
       room.matchAwarded = true;
       room.leaderboardNotice = { code: 'cooldown', at: now };
@@ -201,8 +220,11 @@ export class RoomManager {
         }
         if (counted) {
           room.lastLeaderboardAward = { key, at: Date.now() };
-          this.awardCooldowns.set(key, Date.now());
-          if (this.awardCooldowns.size > 5000) this.awardCooldowns.clear();
+          for (const id of humanIds) this.awardCooldowns.set(id, Date.now());
+          if (this.awardCooldowns.size > 5000) {
+            const cutoff = Date.now() - LEADERBOARD_AWARD_COOLDOWN_MS;
+            for (const [id, at] of this.awardCooldowns) if (at < cutoff) this.awardCooldowns.delete(id);
+          }
         }
         return counted;
       } catch (error) {
@@ -237,7 +259,6 @@ export class RoomManager {
           rounds: 5,
           gridSize: 3,
           drawTime: 65,
-          withBot: false,
           cardCount: 32,
         },
         chat: [],
@@ -513,6 +534,13 @@ export class RoomManager {
     }
     const userId = user.id.trim().slice(0, 64);
     if (room.kickedIds?.has(userId)) return { error: 'You were kicked from this room' };
+    // One account must not fill the 200-room budget and block everyone
+    // else: at most 5 rooms per user (rejoining your own room is free).
+    if (!room.players.has(userId)) {
+      let userRooms = 0;
+      for (const r of this.rooms.values()) if (r.players.has(userId)) userRooms += 1;
+      if (userRooms >= 5) return { error: 'Too many rooms for this user' };
+    }
     const existing = room.players.get(userId);
     if (!existing && room.players.size >= 8) return { error: 'Room is full' };
     const color = existing?.color || AVATAR_COLORS[room.players.size % AVATAR_COLORS.length];
@@ -893,7 +921,6 @@ export class RoomManager {
     }
     if (Number.isInteger(partial.gridSize) && [3, 4].includes(partial.gridSize)) next.gridSize = partial.gridSize;
     if (Number.isInteger(partial.drawTime)) next.drawTime = Math.min(90, Math.max(35, partial.drawTime));
-    if (typeof partial.withBot === 'boolean') next.withBot = partial.withBot;
     if (partial.cardCount !== undefined) next.cardCount = normalizeCardCount(partial.cardCount);
     room.settings = next;
     this.resetReady(room); // changed setup = everyone confirms again
@@ -952,19 +979,6 @@ export class RoomManager {
     this.broadcastRoom(room);
   }
 
-  sendReaction(room, userId, emoji) {
-    const p = room.players.get(userId);
-    if (!p) return;
-    if (!this.allowAction(room, userId, 'reaction', 5, 5000)) return;
-    const allowed = ['🔥', '😂', '👏', '😮', '🎯', '👑', '⚡', '❤️'];
-    if (!allowed.includes(emoji)) return;
-    this.io.to(room.roomId).emit('room:reaction', {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      userId,
-      name: p.name,
-      emoji,
-    });
-  }
 
   handleChat(room, userId, rawText) {
     const p = room.players.get(userId);
@@ -981,7 +995,7 @@ export class RoomManager {
       const gs = room.gameState;
       if (userId !== gs.artistId && !room.players.get(userId)?.isBot && !this.allowAction(room, userId, 'draw-guess', 1, 1500)) return;
       if (userId !== gs.artistId && this.canPlay(room, userId) && !gs.guessedIds.includes(userId)) {
-        if (guessMatches(text, gs.word.ar, gs.word.en) || (gs.word.baseAr && guessMatches(text, gs.word.baseAr, gs.word.baseEn))) {
+        if (textContainsSecret(text, gs.word.ar, gs.word.en) || (gs.word.baseAr && textContainsSecret(text, gs.word.baseAr, gs.word.baseEn))) {
           gs.guessedIds.push(userId);
           const rank = gs.guessedIds.length;
           const pts = rank === 1 ? 120 : rank === 2 ? 90 : 70;
@@ -1010,8 +1024,8 @@ export class RoomManager {
       }
       // Anyone else typing the exact word (artist, spectator, already
       // guessed) must not leak it into chat for players still guessing.
-      if (guessMatches(text, gs.word.ar, gs.word.en)
-        || (gs.word.baseAr && guessMatches(text, gs.word.baseAr, gs.word.baseEn))) {
+      if (textContainsSecret(text, gs.word.ar, gs.word.en)
+        || (gs.word.baseAr && textContainsSecret(text, gs.word.baseAr, gs.word.baseEn))) {
         return;
       }
     }
@@ -1019,18 +1033,25 @@ export class RoomManager {
     if (room.phase === 'playing' && room.gameState && room.gameState.subPhase !== 'round_end') {
       const gs = room.gameState;
       const secrets = [];
-      if (gs.type === 'impostor-word' && gs.wordObj) secrets.push([gs.wordObj.wordAr, gs.wordObj.wordEn]);
+      if (gs.type === 'impostor-word' && gs.wordObj) {
+        secrets.push([gs.wordObj.wordAr, gs.wordObj.wordEn]);
+        if (gs.wordObj.baseAr) secrets.push([gs.wordObj.baseAr, gs.wordObj.baseEn]);
+      }
       if (gs.type === 'pixel-reveal' && gs.scene) secrets.push([gs.scene.ar, gs.scene.en]);
       if (gs.type === 'who-am-i' && gs.entry) secrets.push([gs.entry.ar, gs.entry.en]);
-      if (secrets.some(([ar, en]) => guessMatches(text, ar, en))) return;
+      if (secrets.some(([ar, en]) => textContainsSecret(text, ar, en))) return;
       // Trivia correct option / memory sequence must not leak via chat.
-      if (gs.type === 'trivia-clash' && gs.question) {
-        const correct = gs.question.options?.[gs.question.answerIndex];
-        if (correct && guessMatches(text, correct.ar || correct, correct.en || correct)) return;
+      // (State is gs.currentQuestion with optionsAr/optionsEn/answer —
+      // the old gs.question guard never matched anything.)
+      if (gs.type === 'trivia-clash' && gs.currentQuestion) {
+        const q = gs.currentQuestion;
+        const correctAr = q.optionsAr?.[q.answer];
+        const correctEn = q.optionsEn?.[q.answer];
+        if (correctAr && textContainsSecret(text, correctAr, correctEn)) return;
       }
       if (gs.type === 'memory-sequence' && Array.isArray(gs.sequence) && gs.sequence.length) {
         const digits = text.replace(/[^0-9]/g, '');
-        if (digits && digits === gs.sequence.join('')) return;
+        if (digits && digits.includes(gs.sequence.join(''))) return;
       }
     }
 
@@ -1474,9 +1495,10 @@ export class RoomManager {
       if (p.isBot) {
         this.schedule(room, () => {
           if (room.gameState?.subPhase !== 'clues') return;
-          gs.clues[p.id] = p.id === gs.impostorId
-            ? 'شيء معروف ويحبه الكثير!'
-            : 'تلميح ذكي مرتبط بالتصنيف!';
+          // Same clue pool for impostor and citizen bots: different
+          // fixed lines told everyone exactly who the impostor was.
+          const BOT_CLUES = ['شيء معروف ويحبه الكثير!', 'تلميح ذكي مرتبط بالتصنيف!', 'كلنا نعرفه زين!', 'يخطر على البال بسرعة!', 'من الأشياء المشهورة عندنا!'];
+          gs.clues[p.id] = BOT_CLUES[Math.floor(Math.random() * BOT_CLUES.length)];
           this.checkImpostorCluesDone(room);
         }, 1800 + Math.random() * 2000);
       }
@@ -1492,6 +1514,15 @@ export class RoomManager {
     if (!this.canPlay(room, userId)) return;
     const text = typeof clueText === 'string' ? clueText.trim().slice(0, 80) : '';
     if (!text || gs.clues[userId]) return; // first clue locks
+    // A clue must never contain the secret word itself (that hands it to
+    // the impostor verbatim). Reject without locking the clue slot.
+    if (gs.wordObj && (textContainsSecret(text, gs.wordObj.wordAr, gs.wordObj.wordEn)
+      || (gs.wordObj.baseAr && textContainsSecret(text, gs.wordObj.baseAr, gs.wordObj.baseEn)))) {
+      gs.clueNotice = { userId, ar: 'تلميحك يحتوي الكلمة نفسها! اكتب تلميحًا ثانيًا بدونها.', en: 'Your clue contains the word itself! Write another clue without it.', ts: Date.now() };
+      this.broadcastRoom(room);
+      return;
+    }
+    gs.clueNotice = null;
     gs.clues[userId] = text;
     this.checkImpostorCluesDone(room);
   }
@@ -1841,7 +1872,12 @@ export class RoomManager {
 
     if (gs.subPhase === 'waiting') {
       gs.times[userId] = 'false_start';
-      this.broadcastRoom(room);
+      const allIds = this.getTurnPlayers(room).map((pl) => pl.id);
+      if (allIds.length && allIds.every((id) => gs.times[id] !== undefined)) {
+        this.finishReactionRound(room);
+      } else {
+        this.broadcastRoom(room);
+      }
       return;
     }
 
@@ -1909,21 +1945,25 @@ export class RoomManager {
       const variant = tryMake(makeVariant);
       if (variant) return variant;
     }
-    // Absolute last resort: recycle the oldest used keys rather than
-    // throwing inside a timer and killing the whole server process.
-    for (const oldest of [...used].slice(0, Math.max(1, Math.floor(used.size / 2)))) used.delete(oldest);
-    const item = tryMake(makeVariant || make) || tryMake(make);
-    if (item) return item;
-    used.clear();
+    // Never recycle used keys (Firas: content must not repeat, even after
+    // a bank is exhausted). Keep generating variants; variant spaces are
+    // combinatorial (modifier pairs/prices/layouts), so a fresh key is
+    // found long before this loop ends. Only if a maker literally cannot
+    // produce anything new do we return its output rather than crash a
+    // timer and kill the server.
+    for (let round = 0; round < 20; round += 1) {
+      const item = tryMake(makeVariant || make) || tryMake(make);
+      if (item) return item;
+    }
     return (makeVariant || make)();
   }
 
   usedSet(room, key) {
     room.usedContent = room.usedContent || {};
     const set = room.usedContent[key] || (room.usedContent[key] = new Set());
-    if (set.size > 6000) { // memory hygiene: drop oldest half
-      let n = 3000; for (const v of set) { set.delete(v); if (--n <= 0) break; }
-    }
+    // No eviction: dropping old keys would let content repeat inside the
+    // room session, which Firas forbids. Keys are short strings and idle
+    // rooms are pruned whole.
     return set;
   }
 
@@ -2109,6 +2149,11 @@ export class RoomManager {
     gs.wrongCounts[userId] = (gs.wrongCounts[userId] || 0) + 1;
     gs.wrongGuesses.push({ by: userId, text });
     if (gs.wrongGuesses.length > 12) gs.wrongGuesses = gs.wrongGuesses.slice(-12);
+    const turnIds = this.getTurnPlayers(room).map((pl) => pl.id);
+    if (turnIds.length && turnIds.every((id) => (gs.wrongCounts[id] || 0) >= 8)) {
+      this.finishPixelRound(room, null);
+      return;
+    }
     this.broadcastRoom(room);
   }
 
@@ -2132,8 +2177,10 @@ export class RoomManager {
   // ---- سلسلة الكلمات ----
   initWordChain(room) {
     const humans = this.getTurnPlayers(room);
-    const pool = [...new Set([...WORD_CHAIN_STARTERS, ...DRAW_WORDS.map((w) => w.ar),
-      ...[...ARABIC_DICTIONARY].filter((w) => w.length >= 3)])];
+    // Curated starters only: the full dictionary pool produced garbage
+    // starters mined from quiz text («هقار», «كوانتك»...).
+    const pool = [...new Set([...WORD_CHAIN_STARTERS, ...DRAW_WORDS.map((w) => w.ar)])]
+      .filter((w) => !w.includes(' ')); // single-word starters only
     const roomWords = this.usedSet(room, 'word-chain-words');
     const starter = this.pickVariant(room, 'word-chain-starter',
       () => pool[Math.floor(Math.random() * pool.length)], (w) => normalizeGuess(w),
@@ -2324,9 +2371,18 @@ export class RoomManager {
       this.clearTimers(room);
       gs.subPhase = 'round_end';
       gs.currentPlayerId = null;
-      gs.endsAt = Date.now() + 1600;
       this.teamAward(room, gs, 20, userId);
-      this.schedule(room, () => this.nextMemoryRound(room), 1600);
+      if (gs.sequence.length >= MEMORY_SEQUENCE_MAX) {
+        // Win cap: without it perfect play farmed unbounded leaderboard
+        // points in a single match (sequence/points grew forever).
+        gs.completed = true;
+        this.teamAward(room, gs, 100, userId);
+        gs.endsAt = Date.now() + 4000;
+        this.schedule(room, () => this.finishGame(room, gs.matchScores), 4000);
+      } else {
+        gs.endsAt = Date.now() + 1600;
+        this.schedule(room, () => this.nextMemoryRound(room), 1600);
+      }
       this.broadcastRoom(room);
       return;
     }
@@ -2417,8 +2473,11 @@ export class RoomManager {
     const entries = Object.entries(gs.guesses)
       .map(([uid, guess]) => ({ uid, guess, diff: Math.abs(guess - gs.price) / gs.price }))
       .sort((a, b) => a.diff - b.diff);
-    entries.forEach((entry, idx) => {
-      const pts = Math.max(10, Math.round(150 * (1 - Math.min(entry.diff, 1))) - idx * 10);
+    entries.forEach((entry) => {
+      // Equal closeness earns equal points (no order penalty on ties);
+      // rank only breaks by diff itself.
+      const rank = entries.filter((e) => e.diff < entry.diff - 1e-9).length;
+      const pts = Math.max(10, Math.round(150 * (1 - Math.min(entry.diff, 1))) - rank * 10);
       gs.roundGains[entry.uid] = pts;
       this.addScore(room, gs, entry.uid, pts);
     });
@@ -2503,6 +2562,11 @@ export class RoomManager {
     gs.wrongCounts[userId] = (gs.wrongCounts[userId] || 0) + 1;
     gs.wrongGuesses.push({ by: userId, text });
     if (gs.wrongGuesses.length > 12) gs.wrongGuesses = gs.wrongGuesses.slice(-12);
+    const turnIds = this.getTurnPlayers(room).map((pl) => pl.id);
+    if (turnIds.length && turnIds.every((id) => (gs.wrongCounts[id] || 0) >= 8)) {
+      this.finishWhoRound(room, null);
+      return;
+    }
     this.broadcastRoom(room);
   }
 
@@ -3057,6 +3121,7 @@ export class RoomManager {
           : null,
         impostorId: revealAll || (participant && gs.subPhase === 'impostor_guess') ? gs.impostorId : null,
         clues: participant || revealAll ? gs.clues : {},
+        clueNotice: gs.clueNotice?.userId === userId ? gs.clueNotice : null,
         votedIds: Object.keys(gs.votes),
         votes: revealAll ? gs.votes : {},
         myVote: gs.votes[userId] || null,

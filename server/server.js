@@ -139,7 +139,27 @@ process.on('unhandledRejection', (e) => console.error('[ZZUE Activity] unhandled
 
 export function createApp({ enableStatic = true, leaderboard = new Leaderboard() } = {}) {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use((_req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.set('Referrer-Policy', 'no-referrer');
+    res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    // The Activity must stay embeddable by Discord only.
+    res.set('Content-Security-Policy', [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: https://cdn.discordapp.com",
+      "connect-src 'self' https: wss:",
+      "font-src 'self' data:",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "frame-ancestors https://discord.com https://*.discord.com https://*.discordsays.com",
+    ].join('; '));
+    next();
+  });
   const server = http.createServer(app);
   const io = new SocketIOServer(server, {
     cors: corsOptions,
@@ -152,6 +172,13 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
 
   app.use(cors(corsOptions));
   app.use(express.json({ limit: '32kb' }));
+  // JSON body errors (413 etc.) as JSON, no HTML stack pages.
+  app.use((err, _req, res, next) => {
+    if (err && (err.type === 'entity.too.large' || err instanceof SyntaxError)) {
+      return res.status(err.status || 400).json({ error: err.type === 'entity.too.large' ? 'Payload too large' : 'Invalid JSON' });
+    }
+    return next(err);
+  });
   app.get(['/api/health', '/.proxy/api/health'], (_req, res) => res.json({
     ok: true,
     bot: 'ZZUE',
@@ -221,6 +248,11 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     }
   });
 
+  io.use((_socket, next) => {
+    if ((io.engine?.clientsCount || 0) >= 2000) return next(new Error('Server full'));
+    return next();
+  });
+  const joinAuthHits = new Map();
   io.on('connection', (socket) => {
     const getCtx = () => {
       const { roomId, userId } = socket.data || {};
@@ -231,7 +263,7 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       return { room, userId };
     };
     const payload = (value) => isObject(value) ? value : {};
-    // Per-socket spam guard for chat/reactions/guesses (engine also limits).
+    // Per-socket spam guard for chat/guesses (engine also limits).
     const socketHits = new Map();
     // Every socket event is rate-limited per socket (normal play is far
     // below these caps; bursts that would flood room:state are dropped).
@@ -266,6 +298,17 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     };
 
     guarded('room:join', 10, 60000, async (raw, cb) => {
+      // Auth attempts hit Discord /users/@me; cap per IP across sockets
+      // (generous because Activity traffic shares proxy IPs).
+      const ip = socket.handshake.address || 'unknown';
+      const nowMs = Date.now();
+      const hits = (joinAuthHits.get(ip) || []).filter((t) => nowMs - t < 60000);
+      if (hits.length >= 120) return typeof cb === 'function' && cb({ ok: false, error: 'Too many join attempts' });
+      hits.push(nowMs);
+      joinAuthHits.set(ip, hits);
+      if (joinAuthHits.size > 5000) {
+        for (const [k, v] of joinAuthHits) if (!v.some((t) => nowMs - t < 60000)) joinAuthHits.delete(k);
+      }
       const input = payload(raw);
       const user = await authenticateJoin(socket, input).catch(() => null);
       if (!user) return typeof cb === 'function' && cb({ ok: false, error: 'Discord authentication required' });
@@ -311,7 +354,6 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     guarded('room:start_game', 10, 10000, (_raw, cb) => { const { room, userId } = getCtx(); if (room) { const result = rooms.startGame(room, userId); if (typeof cb === 'function') cb(result); } });
     guarded('room:back_to_lobby', 10, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.backToLobby(room, userId); });
     safeOn('room:chat', (raw) => { if (!socketAllow('room:chat', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.handleChat(room, userId, p.text); });
-    safeOn('room:reaction', (raw) => { if (!socketAllow('room:reaction', 10, 5000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.sendReaction(room, userId, p.emoji); });
     guarded('draw:choose_word', 10, 10000, (raw) => { const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.chooseDrawWord(room, userId, int(p.index)); });
     const rejectDraw = (code) => socket.emit('draw:error', { code });
     const isActiveArtist = () => {
@@ -381,8 +423,24 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
   if (enableStatic) {
     const clientDist = path.resolve(__dirname, '../client/dist');
     if (fs.existsSync(clientDist)) {
-      app.use(express.static(clientDist));
-      app.get('*', (req, res, next) => req.path.startsWith('/api/') || req.path.startsWith('/.proxy/') ? next() : res.sendFile(path.join(clientDist, 'index.html')));
+      app.use(express.static(clientDist, {
+        setHeaders(res, filePath) {
+          // Hashed assets never change: cache hard. index.html revalidates.
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.set('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.set('Cache-Control', 'no-cache');
+          }
+        },
+      }));
+      app.get('*', (req, res, next) => {
+        if (req.path.startsWith('/api/') || req.path.startsWith('/.proxy/')) return next();
+        // File-like paths (/.env, /.git/config, *.map) are 404, not the SPA.
+        if (/\.[a-z0-9]+$/i.test(req.path) || req.path.split('/').some((seg) => seg.startsWith('.'))) {
+          return res.status(404).json({ error: 'Not found' });
+        }
+        return res.sendFile(path.join(clientDist, 'index.html'));
+      });
     } else app.get('/', (_req, res) => res.send('ZZUE Activity Server running.'));
   }
   return { app, server, io, rooms, leaderboard };

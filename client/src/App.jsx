@@ -88,8 +88,6 @@ const GAME_ICONS = {
   'card-match': Layers,
 };
 
-const REACTIONS = ['🔥', '😂', '👏', '😮', '🎯', '🏆', '⚡', '❤️'];
-
 // Timer ticking lives here so only the game area re-renders every 300ms,
 // not the whole page (lobby/sidebar/topbar stay still while scrolling).
 function TimedGame({ endsAt, phase, serverOffsetRef, children }) {
@@ -183,8 +181,8 @@ export default function App() {
   const [connectionError, setConnectionError] = useState('');
   const [kickedNotice, setKickedNotice] = useState(false);
   const [confirmPromoteId, setConfirmPromoteId] = useState(null);
+  const [confirmKickId, setConfirmKickId] = useState(null);
   const [serverUserId, setServerUserId] = useState(null);
-  const [floatingReactions, setFloatingReactions] = useState([]);
   const [dockSection, setDockSection] = useState('home');
   const [leaderboard, setLeaderboard] = useState({ entries: [], previousWeek: { entries: [] }, nextReset: null });
   const [showLeaderboard, setShowLeaderboard] = useState(false);
@@ -321,12 +319,6 @@ export default function App() {
       socket.disconnect();
     });
 
-    socket.on('room:reaction', (r) => {
-      setFloatingReactions((prev) => [...prev.slice(-4), r]);
-      setTimeout(() => {
-        setFloatingReactions((prev) => prev.filter((x) => x.id !== r.id));
-      }, 2800);
-    });
   };
 
   const handleJoinSubmit = (e) => {
@@ -400,7 +392,7 @@ export default function App() {
                 {e.gamesPlayed} {t.gamesPlayed} • {e.wins} {t.wins}
               </div>
             </div>
-            <div style={{ fontWeight: 900, color: '#fbbf24' }}>{e.totalPoints.toLocaleString()} {t.points}</div>
+            <div style={{ fontWeight: 900, color: '#fbbf24' }}>{(Number(e.totalPoints) || 0).toLocaleString()} {t.points}</div>
           </div>
         ))}
       </div>
@@ -1050,6 +1042,19 @@ export default function App() {
                 </div>
               )}
 
+              {me && (
+                <div className="mobile-ready-bar">
+                  {!me.spectator && (
+                    <button type="button" className={`ready-heading-btn ${me.ready ? 'is-ready' : ''}`} aria-pressed={!!me.ready} onClick={toggleReady}>
+                      <CheckCircle2 size={20} /> {me.ready ? t.ready : t.notReady}
+                    </button>
+                  )}
+                  <button type="button" className={`spectator-toggle-btn ${me.spectator ? 'is-spectating' : ''}`} aria-pressed={!!me.spectator}
+                    onClick={() => { sfx.click(); socketRef.current?.emit('room:toggle_spectator'); }}>
+                    {me.spectator || me.lateJoiner ? t.playToggle : t.spectateToggle}
+                  </button>
+                </div>
+              )}
               {!allReady && (
                 <div role="status" style={{ textAlign: 'center', fontWeight: 800, color: '#fbbf24', marginBottom: 12 }}>
                   ⏳ {t.waitingReady} ({readyCount}/{connectedHumans.length})
@@ -1223,6 +1228,19 @@ export default function App() {
                 ))}
               </div>
 
+              {me && (
+                <div className="mobile-ready-bar">
+                  {!me.spectator && (
+                    <button type="button" className={`ready-heading-btn ${me.ready ? 'is-ready' : ''}`} aria-pressed={!!me.ready} onClick={toggleReady}>
+                      <CheckCircle2 size={20} /> {me.ready ? t.ready : t.notReady}
+                    </button>
+                  )}
+                  <button type="button" className={`spectator-toggle-btn ${me.spectator ? 'is-spectating' : ''}`} aria-pressed={!!me.spectator}
+                    onClick={() => { sfx.click(); socketRef.current?.emit('room:toggle_spectator'); }}>
+                    {me.spectator || me.lateJoiner ? t.playToggle : t.spectateToggle}
+                  </button>
+                </div>
+              )}
               <div role="status" style={{ fontWeight: 800, color: allReady ? '#57f287' : '#fbbf24', marginBottom: 14 }}>
                 {allReady ? `✅ ${t.ready} (${readyFraction})` : `⏳ ${t.readyAgain} (${readyFraction})${notReadyNames.length ? ` — ${t.notReadyBadge}: ${notReadyNames.map((n) => `\u2068${n}\u2069`).join(lang === 'ar' ? '، ' : ', ')}` : ''}`}
               </div>
@@ -1245,7 +1263,7 @@ export default function App() {
           ) : null}
         </main>
 
-        {/* Right/End Sidebar: Players Leaderboard + Quick Chat */}
+        {/* Sidebar: players */}
         <aside className="sidebar" ref={playersRef}>
           <div className="side-section">
             <div className="side-header players-header">
@@ -1345,12 +1363,20 @@ export default function App() {
                           </button>
                         )}
                         <button
-                          className="kick-btn"
+                          className={`kick-btn ${confirmKickId === p.id ? 'confirming' : ''}`}
                           title={t.kickPlayer}
                           aria-label={`${t.kickPlayer}: ${p.name}`}
-                          onClick={() => socketRef.current?.emit('room:kick', { targetId: p.id })}
+                          onClick={() => {
+                            if (confirmKickId === p.id) {
+                              setConfirmKickId(null);
+                              socketRef.current?.emit('room:kick', { targetId: p.id });
+                            } else {
+                              setConfirmKickId(p.id);
+                              setTimeout(() => setConfirmKickId((cur) => (cur === p.id ? null : cur)), 4000);
+                            }
+                          }}
                         >
-                          {t.kickPlayer}
+                          {confirmKickId === p.id ? t.kickConfirm : t.kickPlayer}
                         </button>
                       </span>
                     )}
@@ -1383,15 +1409,6 @@ export default function App() {
         ))}
       </nav>
 
-      </div>
-      {/* Live Floating Reactions */}
-      <div className="floating-reactions">
-        {floatingReactions.map((r) => (
-          <div key={r.id} className="float-toast">
-            <span style={{ fontSize: 18 }}>{r.emoji}</span>
-            <span>{r.name}</span>
-          </div>
-        ))}
       </div>
     </div>
   );

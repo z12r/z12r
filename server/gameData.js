@@ -1,4 +1,4 @@
-// Curated bilingual (Arabic + English) word banks & trivia questions for ZZUE Party Hub
+// Curated bilingual (Arabic + English) word banks & trivia questions for قروب العيال
 
 export const GAMES_CATALOG = [
   {
@@ -780,18 +780,18 @@ export const PIXEL_SCENES = [
 ].map(([emoji, ar, en]) => ({ emoji, ar, en }));
 
 export const PIXEL_MODIFIERS = [
-  { id: 'sunset', ar: 'وقت الغروب', en: 'at sunset', bg: 'linear-gradient(160deg,#7c2d12,#db2777 55%,#312e81)' },
-  { id: 'night', ar: 'تحت النجوم', en: 'under the stars', bg: 'linear-gradient(160deg,#020617,#1e3a8a 60%,#581c87)' },
-  { id: 'ocean', ar: 'قرب البحر', en: 'by the sea', bg: 'linear-gradient(160deg,#082f49,#0369a1 55%,#22d3ee)' },
-  { id: 'forest', ar: 'في الغابة', en: 'in the forest', bg: 'linear-gradient(160deg,#052e16,#166534 55%,#65a30d)' },
-  { id: 'desert', ar: 'في الصحراء', en: 'in the desert', bg: 'linear-gradient(160deg,#451a03,#b45309 55%,#facc15)' },
-  { id: 'snow', ar: 'في الثلج', en: 'in the snow', bg: 'linear-gradient(160deg,#0c4a6e,#38bdf8 55%,#e0f2fe)' },
-  { id: 'party', ar: 'في حفلة', en: 'at a party', bg: 'linear-gradient(160deg,#4a044e,#c026d3 55%,#f472b6)' },
-  { id: 'city', ar: 'في المدينة', en: 'in the city', bg: 'linear-gradient(160deg,#111827,#374151 55%,#7c3aed)' },
-  { id: 'rain', ar: 'تحت المطر', en: 'in the rain', bg: 'linear-gradient(160deg,#1e293b,#334155 55%,#0ea5e9)' },
-  { id: 'dawn', ar: 'وقت الفجر', en: 'at dawn', bg: 'linear-gradient(160deg,#312e81,#9d4edd 55%,#ffb703)' },
-  { id: 'space', ar: 'في الفضاء', en: 'in space', bg: 'linear-gradient(160deg,#000000,#1b263b 55%,#415a77)' },
-  { id: 'garden', ar: 'في حديقة', en: 'in a garden', bg: 'linear-gradient(160deg,#14532d,#22c55e 55%,#fde68a)' },
+  { id: 'sunset', ar: 'وقت الغروب', en: 'at sunset', bg: '#db2777' },
+  { id: 'night', ar: 'تحت النجوم', en: 'under the stars', bg: '#1e3a8a' },
+  { id: 'ocean', ar: 'قرب البحر', en: 'by the sea', bg: '#0369a1' },
+  { id: 'forest', ar: 'في الغابة', en: 'in the forest', bg: '#166534' },
+  { id: 'desert', ar: 'في الصحراء', en: 'in the desert', bg: '#b45309' },
+  { id: 'snow', ar: 'في الثلج', en: 'in the snow', bg: '#38bdf8' },
+  { id: 'party', ar: 'في حفلة', en: 'at a party', bg: '#c026d3' },
+  { id: 'city', ar: 'في المدينة', en: 'in the city', bg: '#374151' },
+  { id: 'rain', ar: 'تحت المطر', en: 'in the rain', bg: '#334155' },
+  { id: 'dawn', ar: 'وقت الفجر', en: 'at dawn', bg: '#9d4edd' },
+  { id: 'space', ar: 'في الفضاء', en: 'in space', bg: '#1b263b' },
+  { id: 'garden', ar: 'في حديقة', en: 'in a garden', bg: '#22c55e' },
 ];
 
 // price = [min, max] SAR; actual price randomized per appearance

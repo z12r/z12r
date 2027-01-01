@@ -1,7 +1,7 @@
 {
   "name": "zzue-discord-activity",
   "version": "1.0.0",
-  "description": "ZZUE Party Hub — Multiplayer Discord Activity with 6 organized party & strategy games for the ZZUE Discord Bot",
+  "description": "قروب العيال — Multiplayer Discord Activity with 13 party games for the zzue Bot",
   "private": true,
   "scripts": {
     "install:all": "npm --prefix server install && npm --prefix client install",

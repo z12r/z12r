@@ -49,8 +49,8 @@ export default function ImpostorWordGame({ socket, room, myId, lang, timeLeft })
         style={{
           borderColor: gs.isImpostor ? 'rgba(239,68,68,0.5)' : 'rgba(35,165,90,0.45)',
           background: gs.isImpostor
-            ? 'linear-gradient(135deg, rgba(239,68,68,0.18), rgba(30,34,51,0.95))'
-            : 'linear-gradient(135deg, rgba(35,165,90,0.15), rgba(30,34,51,0.95))',
+            ? '#2a1626'
+            : '#12271f',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
@@ -106,6 +106,11 @@ export default function ImpostorWordGame({ socket, room, myId, lang, timeLeft })
             )}
           </div>
 
+          {gs.clueNotice && (
+            <div role="alert" style={{ padding: '10px 14px', borderRadius: 10, background: 'rgba(237,66,69,0.16)', color: '#fca5a5', fontSize: 13, fontWeight: 800 }}>
+              ⚠️ {lang === 'ar' ? gs.clueNotice.ar : gs.clueNotice.en}
+            </div>
+          )}
           {!myClueSubmitted && !gs.spectating && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <input

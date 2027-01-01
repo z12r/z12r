@@ -16,7 +16,7 @@ export function getSocketPath() {
   return '/socket.io';
 }
 
-// Show "Playing ZZUE Party" on the user's Discord profile while they are
+// Show "Playing قروب العيال" on the user's Discord profile while they are
 // inside the Activity. Needs the rpc.activities.write scope; failures are
 // ignored so presence problems never block joining.
 const presenceStartedAt = Date.now();

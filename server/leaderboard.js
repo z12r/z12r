@@ -102,8 +102,10 @@ export class Leaderboard {
       const tmp = `${this.filePath}.tmp`;
       fs.writeFileSync(tmp, payload);
       fs.renameSync(tmp, this.filePath);
+      return true;
     } catch (error) {
       console.error('[ZZUE Activity] leaderboard persist:', error.message);
+      return false;
     }
   }
 
@@ -167,7 +169,7 @@ export class Leaderboard {
     if (this.awardedMatchIds.length > MAX_REMEMBERED_MATCHES) {
       this.awardedMatchIds = this.awardedMatchIds.slice(-MAX_REMEMBERED_MATCHES);
     }
-    this.persist();
+    if (!this.persist()) throw new Error('Leaderboard file write failed');
     return true;
   }
 
