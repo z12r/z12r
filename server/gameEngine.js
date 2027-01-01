@@ -269,7 +269,7 @@ export class RoomManager {
   // Players that count toward a game's minimum: bots + connected humans.
   // A human inside the disconnect grace period does not count.
   countEligiblePlayers(room) {
-    return [...room.players.values()].filter((p) => p.isBot || (p.connected !== false && !p.spectator)).length;
+    return [...room.players.values()].filter((p) => p.isBot || (p.connected !== false && !p.spectator && !p.lateJoiner)).length;
   }
 
   // Ready gate: bots are always ready; every connected human (host
@@ -282,7 +282,7 @@ export class RoomManager {
   readyGate(room, onlyIds = null) {
     // Voluntary spectators sit the match out: they never block the gate.
     const humans = this.getConnectedHumans(room)
-      .filter((p) => !p.spectator && (!onlyIds || onlyIds.includes(p.id)));
+      .filter((p) => !p.spectator && !p.lateJoiner && (!onlyIds || onlyIds.includes(p.id)));
     const notReady = humans.filter((p) => !p.ready);
     return {
       ok: notReady.length === 0,
@@ -344,6 +344,9 @@ export class RoomManager {
       color,
       ready: existing?.ready || false,
       spectator: existing?.spectator || false,
+      // Joined mid-match = spectating that match; not counted in the
+      // ready gate until they opt in (ready / play toggle).
+      lateJoiner: existing ? !!existing.lateJoiner : room.phase === 'playing',
       score: existing?.score || 0,
       isBot: false,
       connected: true,
@@ -425,7 +428,7 @@ export class RoomManager {
         if (room.players.get(userId)?.connected !== false) return;
         const next = this.getConnectedHumans(room)[0];
         if (next) {
-          room.hostId = next.id;
+          room.hostId = next.id; next.lateJoiner = false;
           this.addSystemMessage(room, `انتقلت المضيفة إلى ${next.name} لانقطاع المضيف.`, `Host moved to ${next.name} (host disconnected).`);
           this.broadcastRoom(room);
         }
@@ -520,7 +523,7 @@ export class RoomManager {
     }
     if (room.hostId === userId) {
       const connected = this.getConnectedHumans(room);
-      room.hostId = (connected[0] || humans[0]).id;
+      room.hostId = (connected[0] || humans[0]).id; room.players.get(room.hostId).lateJoiner = false;
     }
     this.onPlayerUnavailable(room, userId, true);
     if (room.phase === 'playing') {
@@ -658,6 +661,7 @@ export class RoomManager {
     if (room.phase === 'playing' && !tttDone) return;
     const p = room.players.get(userId);
     if (!p || p.isBot || p.spectator) return;
+    if (p.lateJoiner) { p.lateJoiner = false; p.ready = true; this.broadcastRoom(room); return; }
     p.ready = !p.ready;
     this.broadcastRoom(room);
   }
@@ -670,6 +674,7 @@ export class RoomManager {
     if (room.phase === 'playing' && !tttDone) return;
     const p = room.players.get(userId);
     if (!p || p.isBot) return;
+    if (p.lateJoiner) { p.lateJoiner = false; p.spectator = false; p.ready = false; this.broadcastRoom(room); return; }
     p.spectator = !p.spectator;
     if (!p.spectator) p.ready = false; // back in: confirm readiness again
     this.broadcastRoom(room);
@@ -785,7 +790,7 @@ export class RoomManager {
 
     const gate = this.readyGate(room);
     if (!gate.ok) return this.readyGateError(gate);
-    if (!this.getConnectedHumans(room).some((pl) => !pl.spectator)) {
+    if (!this.getConnectedHumans(room).some((pl) => !pl.spectator && !pl.lateJoiner)) {
       return {
         errorAr: 'لازم لاعب حقيقي واحد على الأقل يلعب، ما ينفع الكل يتفرج.',
         errorEn: 'At least one real player must play — everyone cannot spectate.',
@@ -817,7 +822,7 @@ export class RoomManager {
     // joiners neither score nor count toward the persistent leaderboard.
     room.matchParticipants = new Set(
       [...room.players.values()]
-        .filter((pl) => pl.isBot || (pl.connected !== false && !pl.spectator))
+        .filter((pl) => pl.isBot || (pl.connected !== false && !pl.spectator && !pl.lateJoiner))
         .map((pl) => pl.id),
     );
     if (cat.id === 'tic-tac-toe') {
@@ -825,7 +830,7 @@ export class RoomManager {
       // player sitting in the grace period.
       room.matchParticipants = new Set(
         [...room.players.values()]
-          .filter((pl) => pl.isBot || (pl.connected !== false && !pl.spectator))
+          .filter((pl) => pl.isBot || (pl.connected !== false && !pl.spectator && !pl.lateJoiner))
           .slice(0, 2)
           .map((pl) => pl.id),
       );
@@ -2653,6 +2658,7 @@ export class RoomManager {
       color: p.color,
       ready: p.ready,
       spectator: !!p.spectator,
+      lateJoiner: !!p.lateJoiner,
       score: p.score,
       isBot: p.isBot,
       connected: p.connected !== false,

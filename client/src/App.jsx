@@ -416,7 +416,7 @@ export default function App() {
   );
   const isHost = room?.hostId === myId;
   const me = room?.players?.find((p) => p.id === myId);
-  const connectedHumans = (room?.players || []).filter((p) => !p.isBot && p.connected !== false && !p.spectator);
+  const connectedHumans = (room?.players || []).filter((p) => !p.isBot && p.connected !== false && !p.spectator && !p.lateJoiner);
   const readyCount = connectedHumans.filter((p) => p.ready).length;
   const allReady = connectedHumans.length > 0 && readyCount === connectedHumans.length;
   const notReadyNames = connectedHumans.filter((p) => !p.ready).map((p) => p.name);
@@ -1013,6 +1013,11 @@ export default function App() {
             <div className="panel results-panel" style={{ margin: '0 auto', textAlign: 'center' }}>
               <Trophy size={48} color="#fbbf24" style={{ marginBottom: 10 }} />
               <h2 style={{ fontSize: 24, marginBottom: 18 }}>{t.resultsTitle}</h2>
+              {room.lastResults.ranking.filter((r) => !r.isBot).length < 2 && (
+                <div style={{ color: 'var(--text-muted)', fontWeight: 700, fontSize: 13, marginBottom: 14 }}>
+                  {lang === 'ar' ? 'نقاطك ضد البوتات تنحسب في مجموع الجلسة، بس ما تنحسب في الصدارة إلا إذا لعبت مع لاعب حقيقي ثاني.' : 'Points vs bots count in your session total, but only count on the leaderboard when you play with another real player.'}
+                </div>
+              )}
               {(room.lastResults.leaderboardNotice?.code === 'cooldown' || room.leaderboardNotice?.code === 'cooldown') && (
                 <div role="alert" style={{ color: '#fbbf24', fontWeight: 700, marginBottom: 14 }}>
                   {lang === 'ar' ? 'ما انحسبت بالصدارة — لعب سريع متكرر. العب مباراة كاملة عشان تنحسب.' : 'Not counted on the leaderboard — repeated fast play. Play a full match to count.'}
@@ -1094,7 +1099,7 @@ export default function App() {
                 aria-pressed={!!me.spectator}
                 onClick={() => { sfx.click(); socketRef.current?.emit('room:toggle_spectator'); }}
               >
-                {me.spectator ? t.playToggle : t.spectateToggle}
+                {me.spectator || me.lateJoiner ? t.playToggle : t.spectateToggle}
               </button>
             )}
             {canToggleReady && connectedHumans.length > 0 && (
@@ -1120,7 +1125,7 @@ export default function App() {
                           </span>
                         )}
                         {p.isBot && <span className="mini-tag bot">{t.botBadge}</span>}
-                        {!p.isBot && room.phase === 'results' && room.lastResults && !room.lastResults.ranking.some((r) => r.id === p.id) && (
+                        {!p.isBot && p.lateJoiner && (
                           <span className="mini-tag spectator-badge">{t.lateBadge}</span>
                         )}
                         {p.connected === false ? (

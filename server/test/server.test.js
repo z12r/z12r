@@ -1304,13 +1304,14 @@ test('results totals match player-list scores; ready counter excludes spectator/
   assert.deepEqual(ranking.map((r) => r.id).sort(), ['bot1', 'host1'], 'only participants in results');
   for (const r of ranking) assert.equal(r.totalScore, room.players.get(r.id).score, 'results total = player-list score');
   assert.equal(ranking.find((r) => r.id === 'bot1').totalScore, 80, 'bot prior session points kept');
-  // Ready gate (same rule the client counters use): host + late joiner only.
+  // Ready gate: spectating late joiner does NOT count (host vs bots = 0/1).
+  room.players.get('late1').lateJoiner = true;
   let gate = rooms.readyGate(room);
-  assert.equal(gate.total, 2); assert.equal(gate.readyCount, 0);
-  assert.deepEqual(gate.notReadyNames.sort(), ['Host', 'Late']);
-  room.players.get('late1').connected = false; // late joiner leaves: 0/2 -> 0/1
+  assert.equal(gate.total, 1); assert.equal(gate.readyCount, 0);
+  assert.deepEqual(gate.notReadyNames, ['Host']);
+  rooms.toggleReady(room, 'late1'); // opting in counts them, ready
   gate = rooms.readyGate(room);
-  assert.equal(gate.total, 1);
+  assert.equal(gate.total, 2); assert.equal(gate.readyCount, 1);
   rooms.clearTimers(room);
   for (const p of room.players.values()) { if (p.disconnectTimer) clearTimeout(p.disconnectTimer); if (p.hostTransferTimer) clearTimeout(p.hostTransferTimer); }
 });
