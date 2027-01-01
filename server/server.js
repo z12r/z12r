@@ -351,6 +351,7 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     safeOn('price:guess', (raw) => { if (!socketAllow('price:guess', 5, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitPriceGuess(room, userId, p.value); });
     safeOn('treasure:dig', (raw) => { if (!socketAllow('treasure:dig', 20, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.digTreasure(room, userId, int(p.index)); });
     safeOn('cards:flip', (raw) => { if (!socketAllow('cards:flip', 60, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.flipCard(room, userId, int(p.index)); });
+    safeOn('cards:mark', (raw) => { if (!socketAllow('cards:mark', 60, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.markCard(room, userId, p.index === null ? null : int(p.index)); });
     safeOn('who:guess', (raw) => { if (!socketAllow('who:guess', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.submitWhoGuess(room, userId, p.text); });
     safeOn('disconnect', () => rooms.leaveRoom(socket));
   });

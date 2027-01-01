@@ -517,6 +517,9 @@ export class RoomManager {
       else gs.turnIndex = Math.max(0, gs.turnOrder.indexOf(current));
       this.armTreasureTimer(room);
     }
+    if (gs.type === 'card-match') {
+      if (gs.markers) delete gs.markers[userId]; // marker leaves with its player
+    }
     if (gs.type === 'card-match' && gs.subPhase === 'playing') {
       const current = gs.turnOrder?.[gs.turnIndex % Math.max(1, gs.turnOrder.length)];
       gs.turnOrder = this.getTurnPlayers(room).map((p) => p.id);
@@ -2444,7 +2447,7 @@ export class RoomManager {
       type: 'card-match', round: 1, totalRounds: 1,
       subPhase: 'playing', cardCount, totalPairs: cardCount / 2,
       cards: layout.map((c) => ({ ...c, matched: false, matchedBy: null })),
-      flipped: [], lock: false, pairsFound: 0, pairsBy: {},
+      flipped: [], lock: false, pairsFound: 0, pairsBy: {}, markers: {},
       turnOrder: this.getTurnPlayers(room).map((p) => p.id), turnIndex: 0,
       lastFlip: null, botMemory: {}, matchScores: {}, endsAt: null,
     };
@@ -2531,6 +2534,28 @@ export class RoomManager {
     }, 900 + Math.random() * 800);
   }
 
+  // 👉 تأشير: point at a face-down card for your teammate. Visible to
+  // everyone (opponent too, per Firas), reveals nothing, no turn/points
+  // effect. One marker per player; index null or same card clears it.
+  markCard(room, userId, index) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'card-match' || gs.subPhase !== 'playing') return;
+    if (!this.canPlay(room, userId)) return; // spectator cannot mark
+    if (!gs.markers) gs.markers = {};
+    if (!this.allowAction(room, userId, 'card-mark', 30, 10000)) return;
+    if (index === null || index === undefined || gs.markers[userId] === index) {
+      if (!(userId in gs.markers)) return;
+      delete gs.markers[userId];
+      this.broadcastRoom(room);
+      return;
+    }
+    if (!Number.isInteger(index) || index < 0 || index >= gs.cards.length) return;
+    const card = gs.cards[index];
+    if (card.matched || gs.flipped.includes(index)) return; // face-down only
+    gs.markers[userId] = index;
+    this.broadcastRoom(room);
+  }
+
   flipCard(room, userId, index) {
     const gs = room.gameState;
     if (!gs || gs.type !== 'card-match' || gs.subPhase !== 'playing' || gs.lock) return;
@@ -2543,6 +2568,11 @@ export class RoomManager {
     if (!this.allowAction(room, userId, 'card-flip', 30, 10000)) return;
 
     gs.flipped.push(index);
+    if (gs.markers) {
+      for (const [markerId, at] of Object.entries(gs.markers)) {
+        if (at === index) delete gs.markers[markerId];
+      }
+    }
     this.rememberCardForBots(room, index);
     gs.lastFlip = { index, result: 'flip', by: userId };
 
@@ -2562,6 +2592,7 @@ export class RoomManager {
       gs.lastFlip = { index, result: 'match', by: userId };
       if (gs.pairsFound >= gs.totalPairs) {
         this.clearTimers(room);
+        gs.markers = {};
         gs.subPhase = 'round_end';
         gs.endsAt = Date.now() + 4000;
         this.schedule(room, () => {
@@ -2847,7 +2878,7 @@ export class RoomManager {
       // reveal rank+suit. All backs identical; nothing distinguishes them.
       return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
         cardCount: gs.cardCount, totalPairs: gs.totalPairs, pairsFound: gs.pairsFound,
-        pairsBy: gs.pairsBy, flipped: gs.flipped, lock: gs.lock, lastFlip: gs.lastFlip,
+        pairsBy: gs.pairsBy, flipped: gs.flipped, lock: gs.lock, lastFlip: gs.lastFlip, markers: gs.markers || {},
         turnId: gs.turnOrder.length ? gs.turnOrder[gs.turnIndex % gs.turnOrder.length] : null,
         cards: gs.cards.map((c, i) => ({
           matched: c.matched,

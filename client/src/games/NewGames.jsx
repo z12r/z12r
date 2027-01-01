@@ -490,6 +490,10 @@ const RANK_AR = { A: 'إكا', K: 'شايب', Q: 'بنت', J: 'ولد' };
 
 export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
   const gs = room.gameState;
+  const [marking, setMarking] = useState(false);
+  const canMark = !gs.spectating && gs.subPhase === 'playing';
+  const markers = gs.markers || {};
+  const myMarker = markers[myId];
   const reveal = gs.subPhase === 'round_end';
   const myTurn = gs.turnId === myId && !reveal && !gs.spectating && !gs.lock;
   useEffect(() => {
@@ -542,6 +546,34 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
             ? 'الإكا مع الإكا والشايب مع الشايب — نفس الرقم ونفس النوع. طابقت؟ تلعب مرة ثانية! وتذكّر أماكن الكروت اللي انقلبت.'
             : 'Ace with Ace, King with King — same rank and suit. Match and you flip again! Remember where revealed cards were.'}
         </div>
+        {canMark && (
+          <div style={{ display: 'flex', gap: 6, justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
+            <button
+              type="button"
+              className={`btn ${marking ? 'btn-primary' : 'btn-ghost'}`}
+              style={{ padding: '6px 14px', fontSize: 13 }}
+              aria-pressed={marking}
+              onClick={() => { sfx.click(); setMarking((v) => !v); }}
+            >
+              {ar(lang) ? '👉 تأشير' : '👉 Mark'}
+            </button>
+            {myMarker !== undefined && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ padding: '6px 14px', fontSize: 13 }}
+                onClick={() => { sfx.click(); socket.emit('cards:mark', { index: null }); }}
+              >
+                {ar(lang) ? 'إزالة التأشير' : 'Clear mark'}
+              </button>
+            )}
+            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {marking
+                ? (ar(lang) ? 'اضغط كرتاً مقلوباً عشان تأشّر عليه لخويك' : 'Tap a face-down card to point it out to your teammate')
+                : (ar(lang) ? 'أشّر على كرت عشان خويك يعرف أي كرت يختار' : 'Mark a card so your teammate knows which to pick')}
+            </span>
+          </div>
+        )}
         {pairChips.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', marginBottom: 6 }}>
             {pairChips.map((chip) => <span key={chip} className="pill">{chip}</span>)}
@@ -553,15 +585,24 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
         }}>
           {gs.cards.map((card, i) => {
             const faceUp = Boolean(card.face);
+            const cardMarkers = Object.entries(markers)
+              .filter(([, at]) => at === i)
+              .map(([id]) => room.players.find((pl) => pl.id === id))
+              .filter(Boolean);
             const red = card.face && (card.face.suit === 'hearts' || card.face.suit === 'diamonds');
             const rankLabel = card.face ? (ar(lang) && RANK_AR[card.face.rank] ? RANK_AR[card.face.rank] : card.face.rank) : '';
             return (
               <button
                 key={i}
                 type="button"
-                className={`baloot-card ${faceUp ? 'face-up' : 'face-down'} ${card.matched ? 'matched' : ''}`}
-                disabled={!myTurn || faceUp}
-                onClick={() => { sfx.click(); socket.emit('cards:flip', { index: i }); }}
+                className={`baloot-card ${faceUp ? 'face-up' : 'face-down'} ${card.matched ? 'matched' : ''} ${cardMarkers.length ? 'marked' : ''}`}
+                style={cardMarkers.length ? { boxShadow: `0 0 0 3px ${cardMarkers[0].color || '#facc15'}` } : undefined}
+                disabled={faceUp || !(myTurn || (marking && canMark))}
+                onClick={() => {
+                  sfx.click();
+                  if (marking && canMark) socket.emit('cards:mark', { index: i });
+                  else socket.emit('cards:flip', { index: i });
+                }}
                 aria-label={faceUp ? `${rankLabel} ${SUIT_SYMBOL[card.face.suit]}` : (ar(lang) ? `كرت مقلوب ${i + 1}` : `face-down card ${i + 1}`)}
               >
                 {faceUp ? (
@@ -571,6 +612,15 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
                   </span>
                 ) : (
                   <span className="baloot-back" aria-hidden="true">🂠</span>
+                )}
+                {cardMarkers.length > 0 && (
+                  <span className="card-marker" aria-hidden="true">
+                    {cardMarkers.map((pl) => (
+                      <span key={pl.id} className="card-marker-chip" style={{ background: pl.color || '#facc15' }} title={pl.name}>
+                        👉{(pl.name || '?').trim().charAt(0)}
+                      </span>
+                    ))}
+                  </span>
                 )}
               </button>
             );

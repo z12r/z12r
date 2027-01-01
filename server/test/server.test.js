@@ -1443,6 +1443,46 @@ test('card-match: hidden faces never leak; turn, match extra turn, mismatch pass
   rooms.clearTimers(room);
 });
 
+test('card-match: 👉 marker set/move/clear, visible to all, spectator cannot, clears on flip', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'cards-mark', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  rooms.selectGame(room, '11111', 'card-match');
+  rooms.updateSettings(room, '11111', { cardCount: 20 });
+  readyAll(room); assert.equal(rooms.startGame(room, '11111').ok, true);
+  const gs = room.gameState;
+  rooms.joinRoom(fakeSocket('s-late2'), { roomId: 'cards-mark', user: { id: '33333', name: 'Late' } });
+  // Participant marks anytime (even off-turn); visible to teammate/opponent/spectator.
+  rooms.markCard(room, '22222', 3);
+  assert.equal(gs.markers['22222'], 3);
+  for (const viewer of ['11111', '22222', '33333']) {
+    const view = rooms.sanitizeGameStateForUser(room, viewer);
+    assert.equal(view.markers['22222'], 3, `marker visible to ${viewer}`);
+    assert.equal(view.cards[3].face, null, 'marker does not reveal the face');
+  }
+  // Move marker, second player's marker coexists.
+  rooms.markCard(room, '22222', 5);
+  rooms.markCard(room, '11111', 5);
+  assert.equal(gs.markers['22222'], 5);
+  assert.equal(gs.markers['11111'], 5);
+  // Spectator cannot mark; marking same card again clears own marker.
+  rooms.markCard(room, '33333', 1);
+  assert.equal(gs.markers['33333'], undefined);
+  rooms.markCard(room, '11111', 5);
+  assert.equal(gs.markers['11111'], undefined);
+  assert.equal(gs.markers['22222'], 5);
+  // Clear via null.
+  rooms.markCard(room, '22222', null);
+  assert.equal(gs.markers['22222'], undefined);
+  // Marker auto-clears when its card is flipped (and matched cards cannot be marked).
+  rooms.markCard(room, '22222', 7);
+  const turnId = gs.turnOrder[gs.turnIndex];
+  rooms.flipCard(room, turnId, 7);
+  assert.equal(gs.markers['22222'], undefined, 'flip clears marker on that card');
+  rooms.markCard(room, '22222', 7); // face-up card cannot be marked
+  assert.equal(gs.markers['22222'], undefined);
+  rooms.clearTimers(room);
+});
+
 test('card-match: solo with bot completes; layout does not repeat in room', () => {
   const rooms = manager();
   const { room } = roomWith(rooms, 'cards-solo', [{ id: '11111', name: 'A' }]);

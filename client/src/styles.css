@@ -2593,3 +2593,20 @@ html.lite-mode .btn-success:disabled { background-color: #14532d !important; col
 .baloot-rank { font-size: calc(100cqw / var(--cols, 8) * 0.3); }
 .baloot-suit { font-size: calc(100cqw / var(--cols, 8) * 0.4); }
 html.lite-mode .baloot-card.face-down { background: #4c1d95; }
+
+/* 👉 تأشير marker on a face-down card (visible to everyone) */
+.baloot-card { position: relative; }
+.card-marker {
+  position: absolute; inset-inline-start: 2px; top: 2px; z-index: 2;
+  display: flex; flex-direction: column; gap: 2px; pointer-events: none;
+}
+.card-marker-chip {
+  display: inline-flex; align-items: center; gap: 1px;
+  font-size: calc(100cqw / var(--cols, 8) * 0.22); font-weight: 900; line-height: 1;
+  color: #111827; border-radius: 999px; padding: 2px 5px;
+  border: 1px solid rgba(0,0,0,.35);
+  animation: card-marker-pulse 1.2s ease-in-out infinite;
+}
+@keyframes card-marker-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+html.lite-mode .card-marker-chip { animation: none; }
+@media (prefers-reduced-motion: reduce) { .card-marker-chip { animation: none; } }
