@@ -465,26 +465,35 @@ export default function App() {
   }, []);
 
   const goToSection = (section) => {
-    // ONE scroller only (.workspace on mobile, .stage on desktop).
-    // Never scrollIntoView/window.scrollTo: they fight native touch
-    // scroll in the Discord webview and trap upward scrolling.
+    // Mobile: native DOCUMENT scrolling (no inner scroller — it trapped
+    // upward scroll in the Discord webview). Desktop: .stage scroller.
     setDockSection(section);
     sfx.click();
     const ws = document.querySelector('.workspace');
-    const scroller = ws && getComputedStyle(ws).overflowY !== 'hidden' ? ws : stageRef.current;
+    const docScroll = !ws || ['visible', 'clip'].includes(getComputedStyle(ws).overflowY);
+    const scroller = docScroll ? null : stageRef.current;
+    const scrollTop = () => {
+      if (docScroll) window.scrollTo(0, 0);
+      else scroller?.scrollTo({ top: 0, behavior: 'auto' });
+    };
     const scrollToEl = (el) => {
-      if (!el || !scroller) return;
+      if (!el) return;
+      if (docScroll) {
+        window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - 8));
+        return;
+      }
+      if (!scroller) return;
       const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
       scroller.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
     };
     if (section === 'leaderboard') {
       setShowLeaderboard(true);
       refreshLeaderboard();
-      scroller?.scrollTo({ top: 0, behavior: 'auto' });
+      scrollTop();
       return;
     }
     if (section === 'home' || section === 'games') setShowLeaderboard(false);
-    if (section === 'home') scroller?.scrollTo({ top: 0, behavior: 'auto' });
+    if (section === 'home') scrollTop();
     if (section === 'games') scrollToEl(gamesRef.current);
     if (section === 'players') scrollToEl(playersRef.current);
     if (section === 'chat') {

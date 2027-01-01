@@ -2776,3 +2776,54 @@ button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hove
   .games-grid > .game-card { min-width: 0 !important; width: auto !important; }
   .games-grid > .game-card:last-child:nth-child(odd) { grid-column: span 2 !important; }
 }
+
+/* ---- Mobile NATIVE DOCUMENT scrolling (urgent, Firas 2027-01-01:
+   upward scroll STILL stuck with inner .workspace scroller in Discord
+   webview). No fixed-height shell, no inner scroll containers at all
+   on mobile: html/body scroll, everything else overflow:visible,
+   topbar/dock static in flow. Cards board still sized to fit one
+   screen via its 100dvh-based width cap. ---- */
+@media (max-width: 900px) {
+  html, body, #root {
+    height: auto !important;
+    min-height: 100% !important;
+    overflow: visible !important;
+    overflow-x: clip !important;
+    background: #0a0620 !important;
+  }
+  .app-shell {
+    height: auto !important;
+    min-height: 100dvh !important;
+    display: block !important;
+    background: #0a0620 !important;
+  }
+  .topbar { position: static !important; }
+  .workspace {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+    direction: rtl !important;
+    padding-bottom: 16px !important;
+  }
+  .stage, .sidebar, .panel, .players-list, .chat-messages,
+  .modal-card, .games-grid, .card-match-panel, .team-columns {
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+  }
+  .chat-messages { flex: none !important; }
+  .dock-menu { position: static !important; transform: none !important; }
+  .join-screen {
+    position: absolute !important;
+    top: 0; left: 0; right: 0;
+    min-height: 100dvh;
+    overflow: visible !important;
+  }
+  .modal-backdrop {
+    position: absolute !important;
+    top: 0; left: 0; right: 0;
+    min-height: 100dvh;
+  }
+}
