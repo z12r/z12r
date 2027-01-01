@@ -611,6 +611,27 @@ export class RoomManager {
     return { ok: true };
   }
 
+  // Host hands the host role to another connected human without leaving.
+  // Safe in any phase: host powers are lobby/setup actions, and live checks
+  // (e.g. impostor voting) read room.hostId at call time. Points, ready and
+  // spectate state of both players are untouched.
+  promoteHost(room, requesterId, targetId) {
+    if (room.hostId !== requesterId) return { ok: false, error: 'Only host can promote' };
+    if (typeof targetId !== 'string' || !targetId || targetId === room.hostId) {
+      return { ok: false, error: 'Invalid player' };
+    }
+    const target = room.players.get(targetId);
+    if (!target || target.isBot) return { ok: false, error: 'Player not found' };
+    if (target.connected === false) return { ok: false, error: 'Player is disconnected' };
+    const oldHost = room.players.get(requesterId);
+    if (oldHost?.hostTransferTimer) { clearTimeout(oldHost.hostTransferTimer); oldHost.hostTransferTimer = null; }
+    room.hostId = targetId;
+    target.lateJoiner = false; // host counts in the ready gate like auto-transfer
+    this.addSystemMessage(room, `صار ${target.name} هو المضيف 👑`, `${target.name} is now the host 👑`);
+    this.broadcastRoom(room);
+    return { ok: true };
+  }
+
   setGroupName(room, requesterId, name) {
     if (room.hostId !== requesterId) return;
     if (typeof name !== 'string') return;

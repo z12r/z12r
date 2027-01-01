@@ -926,6 +926,33 @@ button, input, select {
   background: rgba(237, 66, 69, 0.26);
 }
 
+.player-actions {
+  display: inline-flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.promote-btn {
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  background: rgba(250, 204, 21, 0.14);
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.promote-btn:hover {
+  background: rgba(250, 204, 21, 0.28);
+}
+
+.promote-btn.confirming {
+  background: #facc15;
+  color: #422006;
+}
+
 @media (max-width: 560px) {
   .topbar {
     height: auto;
@@ -2514,3 +2541,18 @@ html.lite-mode .btn-success:disabled { background-color: #14532d !important; col
    height so color buttons stay above the dock without scrolling. */
 .reaction-pad { min-height: clamp(140px, 32vh, 240px); }
 .reaction-color-btn { min-height: 48px; }
+
+/* Player-row overlap fix: name + badges (المضيف/أنت/يتفرج/جاهز) + points +
+   طرد/ترقية buttons must never overlap in the narrow sidebar or mobile.
+   Badges wrap to a second line, points/buttons never shrink, name ellipsizes,
+   and the action buttons drop below the row when space runs out. */
+.player-row { flex-wrap: wrap; row-gap: 6px; }
+.player-info { flex: 1 1 120px; min-width: 0; }
+.player-name { flex-wrap: wrap; white-space: normal; overflow: visible; row-gap: 4px; }
+.player-name > span:first-child {
+  min-width: 0; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.player-name .mini-tag { flex-shrink: 0; }
+.player-score { flex-shrink: 0; white-space: nowrap; }
+.player-actions { margin-inline-start: auto; }

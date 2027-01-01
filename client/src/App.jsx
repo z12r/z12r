@@ -179,6 +179,7 @@ export default function App() {
   const [startError, setStartError] = useState('');
   const [connectionError, setConnectionError] = useState('');
   const [kickedNotice, setKickedNotice] = useState(false);
+  const [confirmPromoteId, setConfirmPromoteId] = useState(null);
   const [serverUserId, setServerUserId] = useState(null);
   const [floatingReactions, setFloatingReactions] = useState([]);
   const [dockSection, setDockSection] = useState('home');
@@ -1142,14 +1143,34 @@ export default function App() {
                     </div>
                     <span className="player-score">{p.score}</span>
                     {isHost && p.id !== myId && !p.isBot && (
-                      <button
-                        className="kick-btn"
-                        title={t.kickPlayer}
-                        aria-label={`${t.kickPlayer}: ${p.name}`}
-                        onClick={() => socketRef.current?.emit('room:kick', { targetId: p.id })}
-                      >
-                        {t.kickPlayer}
-                      </button>
+                      <span className="player-actions">
+                        {p.connected !== false && (
+                          <button
+                            className={`promote-btn ${confirmPromoteId === p.id ? 'confirming' : ''}`}
+                            title={t.promotePlayer}
+                            aria-label={`${t.promotePlayer}: ${p.name}`}
+                            onClick={() => {
+                              if (confirmPromoteId === p.id) {
+                                setConfirmPromoteId(null);
+                                socketRef.current?.emit('room:promote_host', { targetId: p.id });
+                              } else {
+                                setConfirmPromoteId(p.id);
+                                setTimeout(() => setConfirmPromoteId((cur) => (cur === p.id ? null : cur)), 4000);
+                              }
+                            }}
+                          >
+                            {confirmPromoteId === p.id ? t.promoteConfirm : t.promotePlayer}
+                          </button>
+                        )}
+                        <button
+                          className="kick-btn"
+                          title={t.kickPlayer}
+                          aria-label={`${t.kickPlayer}: ${p.name}`}
+                          onClick={() => socketRef.current?.emit('room:kick', { targetId: p.id })}
+                        >
+                          {t.kickPlayer}
+                        </button>
+                      </span>
                     )}
                   </div>
                 ))}

@@ -280,6 +280,12 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       const result = room ? rooms.kickPlayer(room, userId, typeof p.targetId === 'string' ? p.targetId : '') : { ok: false, error: 'Not in a room' };
       if (typeof cb === 'function') cb(result);
     });
+    guarded('room:promote_host', 10, 10000, (raw, cb) => {
+      const { room, userId } = getCtx();
+      const p = payload(raw);
+      const result = room ? rooms.promoteHost(room, userId, typeof p.targetId === 'string' ? p.targetId : '') : { ok: false, error: 'Not in a room' };
+      if (typeof cb === 'function') cb(result);
+    });
     guarded('room:start_game', 10, 10000, (_raw, cb) => { const { room, userId } = getCtx(); if (room) { const result = rooms.startGame(room, userId); if (typeof cb === 'function') cb(result); } });
     guarded('room:back_to_lobby', 10, 10000, () => { const { room, userId } = getCtx(); if (room) rooms.backToLobby(room, userId); });
     safeOn('room:chat', (raw) => { if (!socketAllow('room:chat', 10, 10000)) return; const { room, userId } = getCtx(); const p = payload(raw); if (room) rooms.handleChat(room, userId, p.text); });

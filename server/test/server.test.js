@@ -74,6 +74,45 @@ test('only the host can kick another human player, and the kicked player is noti
   assert.ok(events.some((event) => event.target === 'socket-guest' && event.event === 'room:kicked'));
 });
 
+test('host can promote a connected human to host; powers move, state preserved', () => {
+  const rooms = manager();
+  rooms.joinRoom(fakeSocket('socket-host'), { roomId: 'promote-room', user: { id: 'host', name: 'Host' } });
+  rooms.joinRoom(fakeSocket('socket-friend'), { roomId: 'promote-room', user: { id: 'friend', name: 'Friend' } });
+  const room = rooms.rooms.get('promote-room');
+  room.players.get('host').score = 330; room.players.get('host').spectator = true;
+  room.players.get('friend').score = 250;
+  rooms.addDemoBot(room, 'host');
+  room.players.get('friend').ready = true;
+  const botId = [...room.players.values()].find((p) => p.isBot).id;
+
+  // Non-host cannot promote; bots and self cannot be promoted.
+  assert.equal(rooms.promoteHost(room, 'friend', 'host').ok, false);
+  assert.equal(rooms.promoteHost(room, 'host', botId).ok, false);
+  assert.equal(rooms.promoteHost(room, 'host', 'host').ok, false);
+  assert.equal(room.hostId, 'host');
+
+  assert.deepEqual(rooms.promoteHost(room, 'host', 'friend'), { ok: true });
+  assert.equal(room.hostId, 'friend');
+  // Points / ready / spectate preserved for both; old host stays in room.
+  assert.equal(room.players.get('host').score, 330);
+  assert.equal(room.players.get('host').spectator, true);
+  assert.equal(room.players.get('friend').score, 250);
+  assert.equal(room.players.get('friend').ready, true);
+
+  // Powers moved: old host cannot select/kick/promote, new host can select.
+  rooms.selectGame(room, 'host', 'trivia-clash');
+  assert.notEqual(room.selectedGameId, 'trivia-clash');
+  assert.equal(rooms.kickPlayer(room, 'host', 'friend').ok, false);
+  assert.equal(rooms.promoteHost(room, 'host', 'friend').ok, false);
+  rooms.selectGame(room, 'friend', 'trivia-clash');
+  assert.equal(room.selectedGameId, 'trivia-clash');
+
+  // Disconnected target cannot be promoted.
+  room.players.get('host').connected = false;
+  assert.equal(rooms.promoteHost(room, 'friend', 'host').ok, false);
+  assert.equal(room.hostId, 'friend');
+});
+
 test('malformed numeric game inputs are ignored without exceptions', () => {
   const rooms = manager();
   const socket = fakeSocket('socket-a');
