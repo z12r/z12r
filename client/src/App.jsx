@@ -465,33 +465,30 @@ export default function App() {
   }, []);
 
   const goToSection = (section) => {
-    // Smooth-scrolling over blurred gradient panels stutters badly on weak
-    // devices; jump instantly in lite mode.
-    const behavior = 'auto'; // instant: smooth scroll smears on weak GPUs
+    // ONE scroller only (.workspace on mobile, .stage on desktop).
+    // Never scrollIntoView/window.scrollTo: they fight native touch
+    // scroll in the Discord webview and trap upward scrolling.
     setDockSection(section);
     sfx.click();
+    const ws = document.querySelector('.workspace');
+    const scroller = ws && getComputedStyle(ws).overflowY !== 'hidden' ? ws : stageRef.current;
+    const scrollToEl = (el) => {
+      if (!el || !scroller) return;
+      const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      scroller.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+    };
     if (section === 'leaderboard') {
       setShowLeaderboard(true);
       refreshLeaderboard();
-      document.querySelector('.workspace')?.scrollTo({ top: 0, behavior });
+      scroller?.scrollTo({ top: 0, behavior: 'auto' });
       return;
     }
     if (section === 'home' || section === 'games') setShowLeaderboard(false);
-    if (section === 'home') {
-      // On mobile the page scrolls on a different container than the stage,
-      // so scroll every scrollable ancestor (and the window) back to the top.
-      stageRef.current?.scrollTo({ top: 0, behavior });
-      document.querySelectorAll('.app-shell, .workspace, .sidebar').forEach((el) => {
-        el.scrollTo({ top: 0, behavior });
-      });
-      document.scrollingElement?.scrollTo({ top: 0, behavior });
-      window.scrollTo({ top: 0, behavior });
-      document.querySelector('.topbar')?.scrollIntoView({ behavior, block: 'start' });
-    }
-    if (section === 'games') gamesRef.current?.scrollIntoView({ behavior, block: 'start' });
-    if (section === 'players') playersRef.current?.scrollIntoView({ behavior, block: 'start' });
+    if (section === 'home') scroller?.scrollTo({ top: 0, behavior: 'auto' });
+    if (section === 'games') scrollToEl(gamesRef.current);
+    if (section === 'players') scrollToEl(playersRef.current);
     if (section === 'chat') {
-      chatInputRef.current?.scrollIntoView({ behavior, block: 'center' });
+      scrollToEl(chatInputRef.current);
       setTimeout(() => chatInputRef.current?.focus(), 350);
     }
   };

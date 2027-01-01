@@ -2685,3 +2685,25 @@ button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hove
   .panel, .stage, .sidebar { background-image: none !important; }
   .chip { white-space: nowrap; }
 }
+
+/* ---- Mobile upward-scroll trap fix (Firas: down works, up stuck):
+   .stage had overflow-x:hidden (results-clipping fix) while mobile set
+   overflow:visible — per CSS spec, overflow-x:hidden forces computed
+   overflow-y to auto, silently turning .stage into a NESTED scroller
+   inside .workspace. Same for .card-match-panel. Touch starting on
+   stage content chained down but stuck going up at the inner top.
+   One scroller only: .workspace (LTR, plain overflow-y:auto, no
+   overscroll/touch-action traps); everything inside visible. ---- */
+@media (max-width: 900px) {
+  .workspace {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: auto !important;
+    touch-action: auto !important;
+  }
+  .stage, .sidebar, .panel, .card-match-panel, .players-list,
+  .chat-messages, .games-grid, .team-columns {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+}
