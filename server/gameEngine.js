@@ -48,6 +48,18 @@ export const CARD_SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
 export const CARD_COUNT_MIN = 8;
 export const CARD_COUNT_MAX = 100;
 export const CARD_COUNT_PRESETS = [20, 32, 50, 100];
+// Match-time limit for طابق الكروت ONLY (host-chosen in setup).
+// 0 = no limit (default, original behaviour). Presets are minutes in the
+// UI; the server stores seconds and accepts a custom 1s..30min so the
+// limit is always sane whatever a client sends.
+export const CARD_TIME_PRESETS_SECONDS = [0, 60, 120, 180, 300, 600];
+export const CARD_TIME_MAX_SECONDS = 1800;
+export function normalizeCardTimeSeconds(value) {
+  if (value === null || value === undefined || value === '') return 0;
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(CARD_TIME_MAX_SECONDS, n);
+}
 
 // Card count is ALWAYS an exact number of pairs: clamp to 8..100 and round
 // an odd request up to the next even number (99 -> 100). Invalid -> 32.
@@ -260,6 +272,7 @@ export class RoomManager {
           gridSize: 3,
           drawTime: 65,
           cardCount: 32,
+          cardTimeSeconds: 0,
         },
         chat: [],
         usedQuizQuestions: new Map(),
@@ -288,6 +301,16 @@ export class RoomManager {
       clearInterval(t);
     }
     room.timers = [];
+  }
+
+  // The card-match deadline timer lives outside room.timers so the
+  // per-turn AFK re-arming (clearTimers) can never cancel the match clock.
+  clearCardDeadline(room) {
+    const gs = room.gameState;
+    if (gs?.matchDeadlineTimer) {
+      clearTimeout(gs.matchDeadlineTimer);
+      gs.matchDeadlineTimer = null;
+    }
   }
 
   schedule(room, fn, ms) {
@@ -903,7 +926,10 @@ export class RoomManager {
     else if (gameId === 'code-breaker') room.settings.rounds = 3;
     else if (['pixel-reveal', 'guess-price', 'who-am-i'].includes(gameId)) room.settings.rounds = 5;
     else if (gameId === 'hidden-treasure') room.settings.rounds = 3;
-    else if (gameId === 'card-match') room.settings.cardCount = normalizeCardCount(room.settings.cardCount ?? 32);
+    else if (gameId === 'card-match') {
+      room.settings.cardCount = normalizeCardCount(room.settings.cardCount ?? 32);
+      room.settings.cardTimeSeconds = normalizeCardTimeSeconds(room.settings.cardTimeSeconds ?? 0);
+    }
     this.maybeAutoTeamMode(room);
     this.ensureTeamAssignments(room);
     this.resetReady(room);
@@ -922,6 +948,10 @@ export class RoomManager {
     if (Number.isInteger(partial.gridSize) && [3, 4].includes(partial.gridSize)) next.gridSize = partial.gridSize;
     if (Number.isInteger(partial.drawTime)) next.drawTime = Math.min(90, Math.max(35, partial.drawTime));
     if (partial.cardCount !== undefined) next.cardCount = normalizeCardCount(partial.cardCount);
+    // Match time exists for طابق الكروت only; ignore it for other games.
+    if (partial.cardTimeSeconds !== undefined && room.selectedGameId === 'card-match') {
+      next.cardTimeSeconds = normalizeCardTimeSeconds(partial.cardTimeSeconds);
+    }
     room.settings = next;
     this.resetReady(room); // changed setup = everyone confirms again
     this.broadcastRoom(room);
@@ -968,6 +998,7 @@ export class RoomManager {
 
   backToLobby(room, requesterId) {
     if (room.hostId !== requesterId) return;
+    this.clearCardDeadline(room);
     this.clearTimers(room);
     room.matchStartedAt = null; // aborted match: no leaderboard award
     room.phase = 'lobby';
@@ -2721,6 +2752,7 @@ export class RoomManager {
   // ---- طابق الكروت 🃏 (Baloot memory pairs) ----
   initCardMatch(room) {
     const cardCount = normalizeCardCount(room.settings.cardCount ?? 32);
+    const cardTimeSeconds = normalizeCardTimeSeconds(room.settings.cardTimeSeconds ?? 0);
     // No-repeat layout per room session (per card count).
     const layout = this.pickVariant(room, `card-match-layout-${cardCount}`,
       () => shuffle(buildCardMatchDeck(cardCount)),
@@ -2732,13 +2764,50 @@ export class RoomManager {
       flipped: [], lock: false, pairsFound: 0, pairsBy: {}, markers: {},
       turnOrder: this.getTurnPlayers(room).map((p) => p.id), turnIndex: 0,
       lastFlip: null, botMemory: {}, matchScores: {}, endsAt: null, consecutiveTimeouts: 0,
+      cardTimeSeconds,
+      matchEndsAt: cardTimeSeconds > 0 ? Date.now() + cardTimeSeconds * 1000 : null,
+      matchDeadlineTimer: null, timeExpired: false,
     };
+    this.armCardDeadline(room);
     this.armCardTimer(room);
     this.broadcastRoom(room);
   }
 
   cardTurnId(gs) {
     return gs.turnOrder.length ? gs.turnOrder[gs.turnIndex % gs.turnOrder.length] : null;
+  }
+
+  // Host-chosen match clock (طابق الكروت only). Independent of the 30s
+  // per-turn AFK timer: expiry ends the match immediately at current
+  // scores (solo, group and teams — finishGame ranks individuals and
+  // names the winning team / tie from the same scores).
+  armCardDeadline(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'card-match' || !gs.matchEndsAt) return;
+    this.clearCardDeadline(room);
+    const ms = Math.max(0, gs.matchEndsAt - Date.now());
+    gs.matchDeadlineTimer = setTimeout(() => {
+      gs.matchDeadlineTimer = null;
+      try { this.expireCardMatch(room, gs); } catch (error) {
+        console.error('[ZZUE Activity] card deadline error:', error?.message);
+      }
+    }, ms);
+    if (gs.matchDeadlineTimer.unref) gs.matchDeadlineTimer.unref();
+  }
+
+  expireCardMatch(room, expectedGs = null) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'card-match') return false;
+    if (expectedGs && gs !== expectedGs) return false;
+    if (room.phase !== 'playing' || gs.subPhase !== 'playing') return false;
+    if (!gs.matchEndsAt || Date.now() < gs.matchEndsAt) return false;
+    gs.timeExpired = true;
+    gs.flipped = [];
+    gs.lock = false;
+    gs.markers = {};
+    this.clearCardDeadline(room);
+    this.finishGame(room, gs.matchScores, 'time');
+    return true;
   }
 
   // AFK guard: 30s to flip; timeout flips open cards back and passes turn.
@@ -2829,6 +2898,7 @@ export class RoomManager {
   markCard(room, userId, index) {
     const gs = room.gameState;
     if (!gs || gs.type !== 'card-match' || gs.subPhase !== 'playing') return;
+    if (this.expireCardMatch(room, gs)) return; // no marking after time
     if (!this.canPlay(room, userId)) return; // spectator cannot mark
     if (!gs.markers) gs.markers = {};
     if (!this.allowAction(room, userId, 'card-mark', 30, 10000)) return;
@@ -2847,7 +2917,9 @@ export class RoomManager {
 
   flipCard(room, userId, index) {
     const gs = room.gameState;
-    if (!gs || gs.type !== 'card-match' || gs.subPhase !== 'playing' || gs.lock) return;
+    if (!gs || gs.type !== 'card-match' || gs.subPhase !== 'playing') return;
+    if (this.expireCardMatch(room, gs)) return; // no flips after time
+    if (gs.lock) return;
     if (!Number.isInteger(index) || index < 0 || index >= gs.cards.length) return;
     if (!this.canPlay(room, userId)) return; // spectator/late joiner cannot flip
     gs.turnOrder = this.getTurnPlayers(room).map((p) => p.id);
@@ -2914,7 +2986,8 @@ export class RoomManager {
   }
 
   // ==================== FINISH & SANITIZED BROADCAST ====================
-  finishGame(room, matchScores = {}) {
+  finishGame(room, matchScores = {}, endReason = null) {
+    this.clearCardDeadline(room);
     this.clearTimers(room);
     room.phase = 'results';
     const participantIds = room.matchParticipants
@@ -2960,6 +3033,7 @@ export class RoomManager {
       gameId: room.selectedGameId,
       ranking,
       teams,
+      endReason,
     };
     this.awardLeaderboard(room, ranking).catch((e)=>console.error('[ZZUE] award:',e?.message));
     this.resetReady(room); // play again needs everyone ready again
@@ -3194,7 +3268,8 @@ export class RoomManager {
           matchedBy: c.matchedBy,
           face: c.matched || gs.flipped.includes(i) ? { rank: c.rank, suit: c.suit } : null,
         })),
-        matchScores: gs.matchScores, endsAt: gs.endsAt };
+        matchScores: gs.matchScores, endsAt: gs.endsAt,
+        cardTimeSeconds: gs.cardTimeSeconds || 0, matchEndsAt: gs.matchEndsAt || null };
     }
 
     if (gs.type === 'hidden-treasure') {
@@ -3235,6 +3310,7 @@ export class RoomManager {
     for (const [id, room] of this.rooms) {
       const anyConnected = [...room.players.values()].some((p) => !p.isBot && p.connected !== false);
       if (!anyConnected && now - (room.lastActivityAt || 0) > 2 * 60 * 60 * 1000) {
+        this.clearCardDeadline(room);
         this.clearTimers(room);
         for (const p of room.players.values()) {
           if (p.disconnectTimer) clearTimeout(p.disconnectTimer);

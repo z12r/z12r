@@ -491,16 +491,21 @@ const RANK_AR = { A: 'إكا', K: 'شايب', Q: 'بنت', J: 'ولد' };
 // TopBar line. The panel/board below is React.memo with props that keep
 // identity between ticks (room object only changes on socket updates),
 // so the board/header never repaint or flicker on a tick.
-export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
+export function CardMatchGame({ socket, room, myId, lang, timeLeft, matchTimeLeft }) {
   const gs = room.gameState;
   const reveal = gs.subPhase === 'round_end';
   const count = gs.cardCount || gs.cards.length;
+  // Match clock (host-chosen, طابق الكروت only) ticks in this wrapper's
+  // TopBar only — the memo panel/board below never repaints on a tick.
+  const matchClock = !reveal && matchTimeLeft !== null && matchTimeLeft !== undefined
+    ? ` • ⏰ ${Math.floor(matchTimeLeft / 60)}:${String(matchTimeLeft % 60).padStart(2, '0')}`
+    : '';
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <TopBar gs={gs} lang={lang}>
         {ar(lang)
-          ? `🃏 طابقتم ${gs.pairsFound}/${gs.totalPairs} زوج • ${count} كرت${!reveal && timeLeft ? ` • ⏱ ${timeLeft}` : ''}`
-          : `🃏 Matched ${gs.pairsFound}/${gs.totalPairs} pairs • ${count} cards${!reveal && timeLeft ? ` • ⏱ ${timeLeft}s` : ''}`}
+          ? `🃏 طابقتم ${gs.pairsFound}/${gs.totalPairs} زوج • ${count} كرت${matchClock}${!reveal && timeLeft ? ` • ⏱ ${timeLeft}` : ''}`
+          : `🃏 Matched ${gs.pairsFound}/${gs.totalPairs} pairs • ${count} cards${matchClock}${!reveal && timeLeft ? ` • ⏱ ${timeLeft}s` : ''}`}
       </TopBar>
       <CardMatchPanel socket={socket} room={room} myId={myId} lang={lang} />
     </div>

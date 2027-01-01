@@ -90,16 +90,18 @@ const GAME_ICONS = {
 
 // Timer ticking lives here so only the game area re-renders every 300ms,
 // not the whole page (lobby/sidebar/topbar stay still while scrolling).
-function TimedGame({ endsAt, phase, serverOffsetRef, children }) {
+function TimedGame({ endsAt, matchEndsAt, phase, serverOffsetRef, children }) {
   const serverNow = () => Date.now() + (serverOffsetRef?.current || 0);
   const [nowMs, setNowMs] = useState(serverNow);
   useEffect(() => {
-    if (!endsAt || endsAt <= serverNow()) return undefined;
+    const latest = Math.max(endsAt || 0, matchEndsAt || 0);
+    if (!latest || latest <= serverNow()) return undefined;
     setNowMs(serverNow());
     const interval = setInterval(() => setNowMs(serverNow()), 300);
     return () => clearInterval(interval);
-  }, [endsAt]);
+  }, [endsAt, matchEndsAt]);
   const timeLeft = endsAt ? Math.max(0, Math.ceil((endsAt - nowMs) / 1000)) : 0;
+  const matchTimeLeft = matchEndsAt ? Math.max(0, Math.ceil((matchEndsAt - nowMs) / 1000)) : null;
   const lastTickRef = useRef(0);
   useEffect(() => {
     if (phase === 'playing' && timeLeft > 0 && timeLeft <= 3 && lastTickRef.current !== timeLeft) {
@@ -108,7 +110,7 @@ function TimedGame({ endsAt, phase, serverOffsetRef, children }) {
     }
     if (timeLeft > 3) lastTickRef.current = 0;
   }, [timeLeft, phase]);
-  return children(timeLeft);
+  return children(timeLeft, matchTimeLeft);
 }
 
 // A crash inside one game must never blank the whole Activity:
@@ -190,6 +192,8 @@ export default function App() {
   const [customCardCount, setCustomCardCount] = useState('');
   const [setupTab, setSetupTab] = useState('settings');
   const [cardCountNote, setCardCountNote] = useState('');
+  const [customCardTime, setCustomCardTime] = useState('');
+  const [cardTimeNote, setCardTimeNote] = useState('');
   useEffect(() => {
     const onVis = () => document.documentElement.classList.toggle('tab-hidden', document.hidden);
     document.addEventListener('visibilitychange', onVis);
@@ -955,6 +959,69 @@ export default function App() {
                   </div>
                 )}
 
+                {selectedGame.id === 'card-match' && (
+                  <div className="setting-box">
+                    <label>{lang === 'ar' ? 'وقت المباراة ⏱' : 'Match time ⏱'}</label>
+                    <div className="chip-group">
+                      {[0, 60, 120, 180, 300, 600].map((sec) => (
+                        <button
+                          key={sec}
+                          className={`chip ${Number(room.settings.cardTimeSeconds || 0) === sec ? 'active' : ''}`}
+                          disabled={!isHost}
+                          aria-pressed={Number(room.settings.cardTimeSeconds || 0) === sec}
+                          onClick={() => { setCardTimeNote(''); socketRef.current?.emit('room:update_settings', { cardTimeSeconds: sec }); }}
+                        >
+                          {sec === 0
+                            ? (lang === 'ar' ? 'بدون حد' : 'No limit')
+                            : lang === 'ar'
+                              ? (sec === 60 ? 'دقيقة' : sec === 120 ? 'دقيقتين' : `${sec / 60} دقائق`)
+                              : `${sec / 60} min`}
+                        </button>
+                      ))}
+                    </div>
+                    {isHost && (
+                      <form
+                        style={{ display: 'flex', gap: 6, marginTop: 8 }}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const western = customCardTime.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+                          const mins = Math.floor(Number(western));
+                          if (!Number.isFinite(mins) || mins < 1 || mins > 30) {
+                            setCardTimeNote(lang === 'ar' ? '⚠️ اكتب وقتاً من 1 إلى 30 دقيقة.' : '⚠️ Enter a time from 1 to 30 minutes.');
+                            return;
+                          }
+                          setCardTimeNote(lang === 'ar' ? `تمام: وقت المباراة ${mins} ${mins === 1 ? 'دقيقة' : mins === 2 ? 'دقيقتين' : mins <= 10 ? 'دقائق' : 'دقيقة'}.` : `Set: match time ${mins} min.`);
+                          socketRef.current?.emit('room:update_settings', { cardTimeSeconds: mins * 60 });
+                        }}
+                      >
+                        <input
+                          className="input"
+                          style={{ flex: 1, minWidth: 0 }}
+                          value={customCardTime}
+                          onChange={(e) => setCustomCardTime(e.target.value)}
+                          placeholder={lang === 'ar' ? 'وقت مخصص بالدقائق (1-30)' : 'Custom minutes (1-30)'}
+                          inputMode="numeric"
+                          maxLength={2}
+                          aria-label={lang === 'ar' ? 'وقت مباراة مخصص بالدقائق' : 'Custom match time in minutes'}
+                        />
+                        <button type="submit" className="btn btn-primary btn-sm">
+                          {lang === 'ar' ? 'تطبيق' : 'Apply'}
+                        </button>
+                      </form>
+                    )}
+                    <div style={{ fontSize: 13, fontWeight: 700, marginTop: 6 }}>
+                      {Number(room.settings.cardTimeSeconds || 0) > 0
+                        ? (lang === 'ar'
+                          ? `الحالي: ${Math.round(Number(room.settings.cardTimeSeconds) / 60)} ${Number(room.settings.cardTimeSeconds) === 60 ? 'دقيقة' : Number(room.settings.cardTimeSeconds) === 120 ? 'دقيقتين' : Number(room.settings.cardTimeSeconds) <= 600 ? 'دقائق' : 'دقيقة'} — ينتهي الوقت تنتهي المباراة بالنقاط الحالية`
+                          : `Current: ${Math.round(Number(room.settings.cardTimeSeconds) / 60)} min — when time runs out the match ends at current scores`)
+                        : (lang === 'ar' ? 'الحالي: بدون حد — المباراة تكمل لين تطابقون كل الكروت' : 'Current: no limit — play until every pair is matched')}
+                    </div>
+                    {cardTimeNote && (
+                      <div role="status" style={{ fontSize: 13, color: '#fbbf24', fontWeight: 700, marginTop: 4 }}>{cardTimeNote}</div>
+                    )}
+                  </div>
+                )}
+
                 <div className="setting-box">
                   <label>{lang === 'ar' ? 'عدد اللاعبين المطلوب' : 'Required Players'}</label>
                   <div style={{ fontSize: 15, fontWeight: 800 }}>
@@ -1122,7 +1189,7 @@ export default function App() {
                   <span className="team-score red">{room.gameState.teamScores.red} {t.teamRed} 🔴</span>
                 </div>
               )}
-              <TimedGame endsAt={room.gameState.endsAt} phase={room.phase} serverOffsetRef={serverOffsetRef}>{(timeLeft) => (
+              <TimedGame endsAt={room.gameState.endsAt} matchEndsAt={room.gameState.matchEndsAt} phase={room.phase} serverOffsetRef={serverOffsetRef}>{(timeLeft, matchTimeLeft) => (
               <GameErrorBoundary key={room.gameState.type} lang={lang}>
               <Suspense fallback={<div className="panel" style={{ textAlign: 'center', padding: 24 }}>{lang === 'ar' ? 'جارٍ تحميل اللعبة...' : 'Loading game...'}</div>}>
               {room.gameState.type === 'draw-guess' && (
@@ -1162,7 +1229,7 @@ export default function App() {
                 <HiddenTreasureGame key={room.gameState.round || 0} socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               {room.gameState.type === 'card-match' && (
-                <CardMatchGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+                <CardMatchGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} matchTimeLeft={matchTimeLeft} />
               )}
               </Suspense>
               </GameErrorBoundary>
@@ -1172,6 +1239,11 @@ export default function App() {
             <div className="panel results-panel" style={{ margin: '0 auto', textAlign: 'center' }}>
               <Trophy size={48} color="#fbbf24" style={{ marginBottom: 10 }} />
               <h2 style={{ fontSize: 24, marginBottom: 18 }}>{t.resultsTitle}</h2>
+              {room.lastResults.endReason === 'time' && (
+                <div role="status" style={{ fontWeight: 800, color: '#fbbf24', marginBottom: 14 }}>
+                  {lang === 'ar' ? '⏱ انتهى وقت المباراة — النتيجة بالنقاط الحالية' : '⏱ Match time is up — results at current scores'}
+                </div>
+              )}
               {room.lastResults.teams && (
                 <div className={`team-result ${room.lastResults.teams.winner}`} role="status">
                   {room.lastResults.teams.winner === 'tie'

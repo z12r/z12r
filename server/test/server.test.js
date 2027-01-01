@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RoomManager, normalizeCardCount, buildCardMatchDeck, cardIdentityKey } from '../gameEngine.js';
+import { RoomManager, normalizeCardCount, buildCardMatchDeck, cardIdentityKey, normalizeCardTimeSeconds } from '../gameEngine.js';
 import { createApp, discordUserFromToken } from '../server.js';
 import { GAMES_CATALOG } from '../gameData.js';
 import { QUIZ_QUESTION_BANKS } from '../quizQuestions.js';
@@ -1777,4 +1777,114 @@ test('full-audit 2027-01-01: secret containment in chat/clue, memory cap, price 
   }
   const sixth = rooms3.joinRoom(fakeSocket('cap-6'), { roomId: 'cap-room-6', user: { id: '99999', name: 'Cap' } });
   assert.ok(sixth.error, 'sixth room for same user rejected');
+});
+
+
+test('card-match match time: host chooses, non-host rejected, ready resets, other games ignore it', () => {
+  assert.equal(normalizeCardTimeSeconds(0), 0);
+  assert.equal(normalizeCardTimeSeconds('x'), 0);
+  assert.equal(normalizeCardTimeSeconds(-5), 0);
+  assert.equal(normalizeCardTimeSeconds(120), 120);
+  assert.equal(normalizeCardTimeSeconds(99999), 1800);
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'cards-time-set', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  rooms.selectGame(room, '11111', 'card-match');
+  assert.equal(room.settings.cardTimeSeconds, 0, 'default is no limit');
+  readyAll(room);
+  rooms.updateSettings(room, '22222', { cardTimeSeconds: 60 });
+  assert.equal(room.settings.cardTimeSeconds, 0, 'non-host cannot set match time');
+  assert.equal(room.players.get('11111').ready, true, 'rejected change does not reset ready');
+  rooms.updateSettings(room, '11111', { cardTimeSeconds: 180 });
+  assert.equal(room.settings.cardTimeSeconds, 180, 'host sets match time');
+  assert.equal(room.players.get('11111').ready, false, 'changing match time resets readiness');
+  // The setting exists for طابق الكروت only.
+  rooms.selectGame(room, '11111', 'trivia-clash');
+  rooms.updateSettings(room, '11111', { cardTimeSeconds: 60 });
+  assert.equal(room.settings.cardTimeSeconds, 180, 'other games ignore card match time');
+  rooms.selectGame(room, '11111', 'card-match');
+  assert.equal(room.settings.cardTimeSeconds, 180, 'choice persists when returning to cards');
+});
+
+test('card-match match time: expiry ends at current scores, no flips/marks after, spectator sees clock', async () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'cards-time-expire', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  rooms.selectGame(room, '11111', 'card-match');
+  rooms.updateSettings(room, '11111', { cardCount: 20, cardTimeSeconds: 1 });
+  readyAll(room);
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  const gs = room.gameState;
+  assert.equal(gs.cardTimeSeconds, 1);
+  assert.ok(gs.matchEndsAt > Date.now() && gs.matchEndsAt <= Date.now() + 1000, 'server deadline set');
+  // A scores one pair; B marks a card; late spectator sees the clock.
+  const turnId = gs.turnOrder[gs.turnIndex];
+  const a = gs.cards.findIndex((c) => !c.matched);
+  const b = gs.cards.findIndex((c, i) => i !== a && cardIdentityKey(c) === cardIdentityKey(gs.cards[a]));
+  rooms.flipCard(room, turnId, a);
+  rooms.flipCard(room, turnId, b);
+  assert.equal(gs.matchScores[turnId], 10);
+  rooms.markCard(room, '22222', 3);
+  rooms.joinRoom(fakeSocket('s-late-time'), { roomId: 'cards-time-expire', user: { id: '33333', name: 'Late' } });
+  const specView = rooms.sanitizeGameStateForUser(room, '33333');
+  assert.equal(specView.spectating, true);
+  assert.equal(specView.matchEndsAt, gs.matchEndsAt, 'spectator receives the match clock');
+  assert.equal(specView.cardTimeSeconds, 1);
+  rooms.flipCard(room, '33333', 0);
+  assert.equal(gs.flipped.length, 0, 'spectator cannot flip');
+  // Real deadline fires and ends the match at current scores.
+  await new Promise((r) => setTimeout(r, 1300));
+  assert.equal(room.phase, 'results', 'time expiry reaches results');
+  assert.equal(room.lastResults.endReason, 'time');
+  assert.equal(room.lastResults.ranking.find((r) => r.id === turnId).matchScore, 10);
+  assert.equal(room.gameState, null);
+  // No flips/marks after expiry (state is results; handlers are inert).
+  assert.doesNotThrow(() => { rooms.flipCard(room, turnId, 0); rooms.markCard(room, turnId, 0); });
+  assert.equal(room.phase, 'results');
+});
+
+test('card-match match time: no limit never expires; teams expiry names winner and tie', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'cards-time-none', [{ id: '11111', name: 'A' }]);
+  rooms.selectGame(room, '11111', 'card-match');
+  rooms.updateSettings(room, '11111', { cardCount: 8 });
+  readyAll(room);
+  assert.equal(rooms.startGame(room, '11111').ok, true);
+  assert.equal(room.gameState.matchEndsAt, null, 'no limit = no deadline');
+  assert.equal(rooms.expireCardMatch(room), false, 'no-limit match cannot expire');
+  assert.equal(room.phase, 'playing');
+  rooms.clearTimers(room);
+  rooms.backToLobby(room, '11111');
+
+  // Teams: blue ahead at expiry wins; equal scores tie.
+  const rooms2 = manager();
+  const r2 = roomWith(rooms2, 'cards-time-teams', [
+    { id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }, { id: 'd', name: 'D' },
+  ]).room;
+  rooms2.selectGame(r2, 'a', 'card-match');
+  rooms2.assignTeam(r2, 'a', 'a', 'blue'); rooms2.assignTeam(r2, 'a', 'b', 'blue');
+  rooms2.assignTeam(r2, 'a', 'c', 'red'); rooms2.assignTeam(r2, 'a', 'd', 'red');
+  rooms2.updateSettings(r2, 'a', { cardCount: 8, cardTimeSeconds: 300 });
+  readyAll(r2);
+  assert.equal(rooms2.startGame(r2, 'a').ok, true);
+  const gs2 = r2.gameState;
+  const first = gs2.cards.findIndex((c) => !c.matched);
+  const mate = gs2.cards.findIndex((c, i) => i !== first && cardIdentityKey(c) === cardIdentityKey(gs2.cards[first]));
+  rooms2.flipCard(r2, 'a', first);
+  rooms2.flipCard(r2, 'a', mate);
+  assert.equal(gs2.matchScores.a, 10);
+  gs2.matchEndsAt = Date.now() - 1; // deadline reached
+  rooms2.markCard(r2, 'c', 1);
+  assert.equal(r2.phase, 'results', 'mark attempt after deadline expires instead');
+  assert.equal(r2.lastResults.endReason, 'time');
+  assert.equal(r2.lastResults.teams.winner, 'blue');
+  assert.equal(r2.lastResults.teams.blue.score, 10);
+  assert.equal(r2.lastResults.teams.red.score, 0);
+
+  // Tie at expiry.
+  rooms2.selectGame(r2, 'a', 'card-match');
+  readyAll(r2);
+  assert.equal(rooms2.startGame(r2, 'a').ok, true);
+  r2.gameState.matchEndsAt = Date.now() - 1;
+  assert.equal(rooms2.expireCardMatch(r2), true);
+  assert.equal(r2.lastResults.teams.winner, 'tie');
+  assert.equal(r2.lastResults.endReason, 'time');
 });
