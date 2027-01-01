@@ -1470,7 +1470,7 @@ test('card-match: 👉 marker set/move/clear, visible to all, spectator cannot, 
   rooms.markCard(room, '11111', 5);
   assert.equal(gs.markers['11111'], undefined);
   assert.equal(gs.markers['22222'], 5);
-  // Clear via null.
+  // Clear via null (client sends this when the تأشير toggle is turned off).
   rooms.markCard(room, '22222', null);
   assert.equal(gs.markers['22222'], undefined);
   // Marker auto-clears when its card is flipped (and matched cards cannot be marked).

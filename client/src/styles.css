@@ -2522,7 +2522,26 @@ html.lite-mode .btn-success:disabled { background-color: #14532d !important; col
 
 /* ---- طابق الكروت (Baloot memory pairs) ---- */
 .card-match-panel { max-width: 100%; min-width: 0; overflow-x: hidden; box-sizing: border-box; }
-.card-match-instruction { overflow-wrap: break-word; word-break: break-word; max-width: 100%; }
+.card-match-title {
+  font-weight: 900; font-size: 16px; line-height: 24px; height: 24px;
+  margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.card-match-instruction {
+  font-size: 11.5px; line-height: 17px; height: 34px; margin-bottom: 6px;
+  color: var(--text-muted); overflow: hidden;
+  overflow-wrap: break-word; word-break: break-word; max-width: 100%;
+  display: flex; align-items: center; justify-content: center;
+}
+.card-match-mark-row {
+  height: 42px; margin-bottom: 6px;
+  display: flex; align-items: center; justify-content: center;
+}
+.card-match-mark-row .btn { min-width: 120px; height: 42px; }
+.card-match-chips-row {
+  height: 28px; margin-bottom: 6px; overflow: hidden;
+  display: flex; flex-wrap: nowrap; gap: 6px; justify-content: center; align-items: center;
+}
+.card-match-chips-row .pill { white-space: nowrap; }
 .card-match-grid {
   display: grid; gap: 5px; margin: 0 auto; direction: ltr; box-sizing: border-box;
   min-width: 0; container-type: inline-size;
@@ -2541,13 +2560,13 @@ html.lite-mode .btn-success:disabled { background-color: #14532d !important; col
 
 }
 .baloot-card.face-down {
-  background: linear-gradient(145deg, #4c1d95, #7c3aed 55%, #312e81);
+  background: #4c1d95;
   color: rgba(255,255,255,.85);
 }
-.baloot-card.face-down:not(:disabled):hover { transform: translateY(-2px); }
 .baloot-card.face-up { background: #fff; cursor: default; }
 .baloot-card.matched { background: #dcfce7; opacity: .75; }
-.baloot-card:disabled { cursor: default; }
+.baloot-card:disabled { cursor: default; opacity: 1; }
+.baloot-card:active:not(:disabled) { transform: none; }
 .baloot-back { font-size: calc(100cqw / var(--cols, 8) * 0.42); line-height: 1; }
 .baloot-face {
   display: flex; flex-direction: column; align-items: center; justify-content: center;

@@ -488,7 +488,27 @@ export function HiddenTreasureGame({ socket, room, myId, lang, timeLeft }) {
 const SUIT_SYMBOL = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
 const RANK_AR = { A: 'إكا', K: 'شايب', Q: 'بنت', J: 'ولد' };
 
+// Timer tick (every 300ms in TimedGame) re-renders ONLY this wrapper's
+// TopBar line. The panel/board below is React.memo with props that keep
+// identity between ticks (room object only changes on socket updates),
+// so the board/header never repaint or flicker on a tick.
 export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
+  const gs = room.gameState;
+  const reveal = gs.subPhase === 'round_end';
+  const count = gs.cardCount || gs.cards.length;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <TopBar gs={gs} lang={lang}>
+        {ar(lang)
+          ? `🃏 طابقتم ${gs.pairsFound}/${gs.totalPairs} زوج • ${count} كرت${!reveal && timeLeft ? ` • ⏱ ${timeLeft}` : ''}`
+          : `🃏 Matched ${gs.pairsFound}/${gs.totalPairs} pairs • ${count} cards${!reveal && timeLeft ? ` • ⏱ ${timeLeft}s` : ''}`}
+      </TopBar>
+      <CardMatchPanel socket={socket} room={room} myId={myId} lang={lang} />
+    </div>
+  );
+}
+
+const CardMatchPanel = React.memo(function CardMatchPanel({ socket, room, myId, lang }) {
   const gs = room.gameState;
   const [marking, setMarking] = useState(false);
   const canMark = !gs.spectating && gs.subPhase === 'playing';
@@ -524,14 +544,8 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
     .sort((a, b) => b[1] - a[1])
     .map(([id, n]) => `${nameOf(room, id)}: ${n} 🃏`);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <TopBar gs={gs} lang={lang}>
-        {ar(lang)
-          ? `🃏 طابقتم ${gs.pairsFound}/${gs.totalPairs} زوج • ${count} كرت${!reveal && timeLeft ? ` • ⏱ ${timeLeft}` : ''}`
-          : `🃏 Matched ${gs.pairsFound}/${gs.totalPairs} pairs • ${count} cards${!reveal && timeLeft ? ` • ⏱ ${timeLeft}s` : ''}`}
-      </TopBar>
-      <div className="panel" style={{ padding: 16, textAlign: 'center' }}>
-        <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 4 }}>
+      <div className="panel card-match-panel" style={{ padding: 16, textAlign: 'center' }}>
+        <div className="card-match-title">
           {reveal
             ? (ar(lang) ? '🎉 طابقتم كل الكروت!' : '🎉 All cards matched!')
             : myTurn
@@ -540,34 +554,31 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
                 : (ar(lang) ? '🃏 دورك! اقلب كرتين متطابقين' : '🃏 Your turn! Flip two matching cards'))
               : (ar(lang) ? `بانتظار ${nameOf(room, gs.turnId)} يقلب...` : `Waiting for ${nameOf(room, gs.turnId)} to flip...`)}
         </div>
-        <div className="card-match-instruction" style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 6 }}>
+        <div className="card-match-instruction">
           {ar(lang)
             ? 'الإكا مع الإكا والشايب مع الشايب — نفس الرقم ونفس النوع. طابقت؟ تلعب مرة ثانية! وتذكّر أماكن الكروت اللي انقلبت.'
             : 'Ace with Ace, King with King — same rank and suit. Match and you flip again! Remember where revealed cards were.'}
         </div>
-        {canMark && (
-          <div style={{ display: 'flex', gap: 6, justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
-            <button
-              type="button"
-              className={`btn ${marking ? 'btn-primary' : 'btn-ghost'}`}
-              style={{ padding: '6px 14px', fontSize: 13 }}
-              aria-pressed={marking}
-              onClick={() => { sfx.click(); setMarking((v) => !v); }}
-            >
-              {ar(lang) ? '👉 تأشير' : '👉 Mark'}
-            </button>
-            <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-              {marking
-                ? (ar(lang) ? 'اضغط كرتاً مقلوباً عشان تأشّر عليه لخويك، واضغطه مرة ثانية عشان يروح التأشير' : 'Tap a face-down card to point it out to your teammate; tap it again to remove the mark')
-                : (ar(lang) ? 'أشّر على كرت عشان خويك يعرف أي كرت يختار' : 'Mark a card so your teammate knows which to pick')}
-            </span>
-          </div>
-        )}
-        {pairChips.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', marginBottom: 6 }}>
-            {pairChips.map((chip) => <span key={chip} className="pill">{chip}</span>)}
-          </div>
-        )}
+        <div className="card-match-mark-row">
+          <button
+            type="button"
+            className={`btn ${marking ? 'btn-primary' : 'btn-ghost'}`}
+            style={{ padding: '6px 14px', fontSize: 13, visibility: canMark ? 'visible' : 'hidden' }}
+            aria-pressed={marking}
+            tabIndex={canMark ? 0 : -1}
+            onClick={() => {
+              sfx.click();
+              // Turning تأشير OFF also clears my marker immediately.
+              if (marking && markers[myId] !== undefined) socket.emit('cards:mark', { index: null });
+              setMarking((v) => !v);
+            }}
+          >
+            {ar(lang) ? '👉 تأشير' : '👉 Mark'}
+          </button>
+        </div>
+        <div className="card-match-chips-row">
+          {pairChips.map((chip) => <span key={chip} className="pill">{chip}</span>)}
+        </div>
         <div className="card-match-grid" dir="ltr" style={{
           gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
           '--cols': cols, '--board-ratio': boardRatio,
@@ -585,7 +596,7 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
                 key={i}
                 type="button"
                 className={`baloot-card ${faceUp ? 'face-up' : 'face-down'} ${card.matched ? 'matched' : ''} ${cardMarkers.length ? 'marked' : ''}`}
-                style={cardMarkers.length ? { boxShadow: `0 0 0 3px ${cardMarkers[0].color || '#facc15'}` } : undefined}
+                style={cardMarkers.length ? { outline: `3px solid ${cardMarkers[0].color || '#facc15'}`, outlineOffset: -3 } : undefined}
                 disabled={faceUp || !(myTurn || (marking && canMark))}
                 onClick={() => {
                   sfx.click();
@@ -616,6 +627,5 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
           })}
         </div>
       </div>
-    </div>
   );
-}
+});
