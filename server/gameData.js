@@ -137,6 +137,14 @@ export const GAMES_CATALOG = [
     descAr: 'شبكة 5×5 فيها كنوز وقنابل! احفروا بالدور، واستفيدوا من أرقام التلميح، واجمعوا الكنوز قبل نفاد الحفر.',
     descEn: 'A 5x5 grid hiding treasures and bombs! Dig in turns, use the hint numbers, and grab the treasure before digs run out.',
   },
+  {
+    id: 'card-match', category: 'new', minPlayers: 1, maxPlayers: 8, supportsBot: true,
+    durationAr: '2-6 دقائق', durationEn: '2-6 min', accent: '#A855F7',
+    badgeAr: 'جديد • ذاكرة', badgeEn: 'New • Memory',
+    titleAr: 'طابق الكروت 🃏', titleEn: 'Match the Cards 🃏',
+    descAr: 'كروت بلوت مقلوبة! اقلب كرتين وطابق الإكا مع الإكا والشايب مع الشايب، وتذكّر أماكن الكروت اللي شفتها. اختر 20 أو 50 أو 100 كرت أو عددك الخاص!',
+    descEn: 'Face-down Baloot cards! Flip two and match Ace with Ace, King with King, remembering where you saw each card. Pick 20, 50 or 100 cards, or your own count!',
+  },
 ];
 
 // Single source of truth for round counts: UI options and server clamps agree.

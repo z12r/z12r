@@ -38,6 +38,44 @@ const CODE_COLORS = [
   { id: 'cyan', hex: '#06b6d4', ar: 'سماوي', en: 'Cyan' },
 ];
 
+// ---- طابق الكروت (Baloot memory pairs) ----
+// Baloot deck: 8 ranks x 4 suits = 32 unique cards. A pair is two identical
+// cards. Counts above 64 cards (32 pairs) reuse ranks/suits from a second
+// deck copy whose back frame has a different color (variant), so every pair
+// stays unambiguous: match = same rank + suit + variant.
+export const CARD_RANKS = ['A', 'K', 'Q', 'J', '10', '9', '8', '7'];
+export const CARD_SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
+export const CARD_COUNT_MIN = 8;
+export const CARD_COUNT_MAX = 100;
+export const CARD_COUNT_PRESETS = [20, 32, 50, 100];
+
+// Card count is ALWAYS an exact number of pairs: clamp to 8..100 and round
+// an odd request up to the next even number (99 -> 100). Invalid -> 32.
+export function normalizeCardCount(value) {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n)) return 32;
+  const clamped = Math.min(CARD_COUNT_MAX, Math.max(CARD_COUNT_MIN, n));
+  return clamped % 2 === 0 ? clamped : Math.min(CARD_COUNT_MAX, clamped + 1);
+}
+
+// Build the unshuffled deck: exactly two copies of each pair identity.
+export function buildCardMatchDeck(count) {
+  const total = normalizeCardCount(count);
+  const cards = [];
+  for (let pair = 0; pair < total / 2; pair += 1) {
+    const variant = Math.floor(pair / 32);
+    const within = pair % 32;
+    const identity = {
+      rank: CARD_RANKS[Math.floor(within / 4)],
+      suit: CARD_SUITS[within % 4],
+      variant,
+    };
+    cards.push({ ...identity }, { ...identity });
+  }
+  return cards;
+}
+export const cardIdentityKey = (card) => `${card.rank}|${card.suit}|${card.variant}`;
+
 const AVATAR_COLORS = [
   '#5865F2', '#EB459E', '#FEE75C', '#57F287',
   '#ED4245', '#00B0F4', '#F59E0B', '#A855F7',
@@ -187,6 +225,7 @@ export class RoomManager {
           gridSize: 3,
           drawTime: 65,
           withBot: false,
+          cardCount: 32,
         },
         chat: [],
         usedQuizQuestions: new Map(),
@@ -360,6 +399,8 @@ export class RoomManager {
       ? gsBefore.order[gsBefore.turnIndex % gsBefore.order.length] : null;
     const treasureTurnId = gsBefore?.type === 'hidden-treasure' && gsBefore.turnOrder?.length
       ? gsBefore.turnOrder[gsBefore.turnIndex % gsBefore.turnOrder.length] : null;
+    const cardTurnId = gsBefore?.type === 'card-match' && gsBefore.turnOrder?.length
+      ? gsBefore.turnOrder[gsBefore.turnIndex % gsBefore.turnOrder.length] : null;
     room.players.set(userId, player);
     if (chainTurnId) {
       const order = this.getTurnPlayers(room).map((p) => p.id);
@@ -371,6 +412,12 @@ export class RoomManager {
       const order = this.getTurnPlayers(room).map((p) => p.id);
       gsBefore.turnOrder = order;
       const idx = order.indexOf(treasureTurnId);
+      if (idx >= 0) gsBefore.turnIndex = idx;
+    }
+    if (cardTurnId) {
+      const order = this.getTurnPlayers(room).map((p) => p.id);
+      gsBefore.turnOrder = order;
+      const idx = order.indexOf(cardTurnId);
       if (idx >= 0) gsBefore.turnIndex = idx;
     }
     if (gsBefore?.type === 'memory-sequence' && gsBefore.subPhase === 'input'
@@ -471,6 +518,19 @@ export class RoomManager {
       if (current === userId || !gs.turnOrder.includes(current)) gs.turnIndex = 0;
       else gs.turnIndex = Math.max(0, gs.turnOrder.indexOf(current));
       this.armTreasureTimer(room);
+    }
+    if (gs.type === 'card-match' && gs.subPhase === 'playing') {
+      const current = gs.turnOrder?.[gs.turnIndex % Math.max(1, gs.turnOrder.length)];
+      gs.turnOrder = this.getTurnPlayers(room).map((p) => p.id);
+      if (current === userId || !gs.turnOrder.includes(current)) {
+        // Their open unmatched cards flip back and the turn moves on.
+        gs.flipped = [];
+        gs.lock = false;
+        gs.turnIndex = 0;
+      } else {
+        gs.turnIndex = Math.max(0, gs.turnOrder.indexOf(current));
+      }
+      if (gs.turnOrder.length) this.armCardTimer(room);
     }
     if (gs.type === 'tic-tac-toe' && gs.winner === null && gs.seats[gs.turn] === userId) {
       this.armTicTacToeTimer(room, 8000);
@@ -656,6 +716,7 @@ export class RoomManager {
     else if (gameId === 'code-breaker') room.settings.rounds = 3;
     else if (['pixel-reveal', 'guess-price', 'who-am-i'].includes(gameId)) room.settings.rounds = 5;
     else if (gameId === 'hidden-treasure') room.settings.rounds = 3;
+    else if (gameId === 'card-match') room.settings.cardCount = normalizeCardCount(room.settings.cardCount ?? 32);
     this.resetReady(room);
     this.broadcastRoom(room);
   }
@@ -672,6 +733,7 @@ export class RoomManager {
     if (Number.isInteger(partial.gridSize) && [3, 4].includes(partial.gridSize)) next.gridSize = partial.gridSize;
     if (Number.isInteger(partial.drawTime)) next.drawTime = Math.min(90, Math.max(35, partial.drawTime));
     if (typeof partial.withBot === 'boolean') next.withBot = partial.withBot;
+    if (partial.cardCount !== undefined) next.cardCount = normalizeCardCount(partial.cardCount);
     room.settings = next;
     this.resetReady(room); // changed setup = everyone confirms again
     this.broadcastRoom(room);
@@ -889,6 +951,7 @@ export class RoomManager {
       case 'guess-price': this.initGuessPrice(room); break;
       case 'who-am-i': this.initWhoAmI(room); break;
       case 'hidden-treasure': this.initHiddenTreasure(room); break;
+      case 'card-match': this.initCardMatch(room); break;
     }
     this.broadcastRoom(room);
     return { ok: true };
@@ -2372,6 +2435,165 @@ export class RoomManager {
     this.broadcastRoom(room);
   }
 
+  // ---- طابق الكروت 🃏 (Baloot memory pairs) ----
+  initCardMatch(room) {
+    const cardCount = normalizeCardCount(room.settings.cardCount ?? 32);
+    // No-repeat layout per room session (per card count).
+    const layout = this.pickVariant(room, `card-match-layout-${cardCount}`,
+      () => shuffle(buildCardMatchDeck(cardCount)),
+      (cards) => cards.map(cardIdentityKey).join(','));
+    room.gameState = {
+      type: 'card-match', round: 1, totalRounds: 1,
+      subPhase: 'playing', cardCount, totalPairs: cardCount / 2,
+      cards: layout.map((c) => ({ ...c, matched: false, matchedBy: null })),
+      flipped: [], lock: false, pairsFound: 0, pairsBy: {},
+      turnOrder: this.getTurnPlayers(room).map((p) => p.id), turnIndex: 0,
+      lastFlip: null, botMemory: {}, matchScores: {}, endsAt: null,
+    };
+    this.armCardTimer(room);
+    this.broadcastRoom(room);
+  }
+
+  cardTurnId(gs) {
+    return gs.turnOrder.length ? gs.turnOrder[gs.turnIndex % gs.turnOrder.length] : null;
+  }
+
+  // AFK guard: 30s to flip; timeout flips open cards back and passes turn.
+  armCardTimer(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'card-match' || gs.subPhase !== 'playing') return;
+    this.clearTimers(room);
+    const keepId = this.cardTurnId(gs);
+    gs.turnOrder = this.getTurnPlayers(room).map((p) => p.id);
+    if (!gs.turnOrder.length) { gs.endsAt = null; return; }
+    const idx = gs.turnOrder.indexOf(keepId);
+    gs.turnIndex = idx >= 0 ? idx : 0;
+    gs.endsAt = Date.now() + 30000;
+    const turnAtArm = this.cardTurnId(gs);
+    this.schedule(room, () => {
+      if (room.gameState !== gs || gs.subPhase !== 'playing' || gs.lock) return;
+      gs.flipped = [];
+      gs.lastFlip = { index: null, result: 'timeout', by: turnAtArm };
+      const order = this.getTurnPlayers(room).map((p) => p.id);
+      gs.turnOrder = order;
+      const at = order.indexOf(turnAtArm);
+      gs.turnIndex = order.length ? (at + 1) % order.length : 0;
+      this.armCardTimer(room);
+      this.broadcastRoom(room);
+    }, 30000);
+    this.maybeBotCard(room);
+  }
+
+  // Bots remember revealed positions imperfectly (70% per reveal), so they
+  // play like a decent human memory, never perfectly.
+  rememberCardForBots(room, index) {
+    const gs = room.gameState;
+    const key = cardIdentityKey(gs.cards[index]);
+    for (const p of room.players.values()) {
+      if (!p.isBot || !this.canPlay(room, p.id)) continue;
+      if (Math.random() < 0.7) {
+        gs.botMemory[p.id] = gs.botMemory[p.id] || {};
+        gs.botMemory[p.id][index] = key;
+      }
+    }
+  }
+
+  chooseBotCardIndex(room, botId) {
+    const gs = room.gameState;
+    const open = gs.cards.map((c, i) => i)
+      .filter((i) => !gs.cards[i].matched && !gs.flipped.includes(i));
+    if (!open.length) return null;
+    const memory = gs.botMemory[botId] || {};
+    const known = open.filter((i) => memory[i] === cardIdentityKey(gs.cards[i]));
+    if (gs.flipped.length === 1) {
+      const mateKey = cardIdentityKey(gs.cards[gs.flipped[0]]);
+      const mate = known.find((i) => memory[i] === mateKey);
+      if (mate !== undefined && Math.random() < 0.85) return mate;
+    } else if (known.length >= 2 && Math.random() < 0.8) {
+      const byKey = {};
+      for (const i of known) (byKey[memory[i]] = byKey[memory[i]] || []).push(i);
+      const pair = Object.values(byKey).find((list) => list.length >= 2);
+      if (pair) return pair[0];
+    }
+    const unknown = open.filter((i) => !known.includes(i));
+    const pool = unknown.length ? unknown : open;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  maybeBotCard(room) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'card-match' || gs.subPhase !== 'playing' || gs.lock) return;
+    const bot = room.players.get(this.cardTurnId(gs));
+    if (!bot?.isBot) return;
+    this.schedule(room, () => {
+      if (room.gameState !== gs || gs.subPhase !== 'playing' || gs.lock) return;
+      if (this.cardTurnId(gs) !== bot.id) return;
+      const index = this.chooseBotCardIndex(room, bot.id);
+      if (index !== null) this.flipCard(room, bot.id, index);
+    }, 900 + Math.random() * 800);
+  }
+
+  flipCard(room, userId, index) {
+    const gs = room.gameState;
+    if (!gs || gs.type !== 'card-match' || gs.subPhase !== 'playing' || gs.lock) return;
+    if (!Number.isInteger(index) || index < 0 || index >= gs.cards.length) return;
+    if (!this.canPlay(room, userId)) return; // spectator/late joiner cannot flip
+    gs.turnOrder = this.getTurnPlayers(room).map((p) => p.id);
+    if (this.cardTurnId(gs) !== userId) return;
+    const card = gs.cards[index];
+    if (card.matched || gs.flipped.includes(index)) return;
+    if (!this.allowAction(room, userId, 'card-flip', 30, 10000)) return;
+
+    gs.flipped.push(index);
+    this.rememberCardForBots(room, index);
+    gs.lastFlip = { index, result: 'flip', by: userId };
+
+    if (gs.flipped.length === 1) {
+      this.armCardTimer(room); // fresh 30s for the second card (+ bot move)
+      this.broadcastRoom(room);
+      return;
+    }
+    const [a, b] = gs.flipped;
+    if (cardIdentityKey(gs.cards[a]) === cardIdentityKey(gs.cards[b])) {
+      gs.cards[a].matched = true; gs.cards[a].matchedBy = userId;
+      gs.cards[b].matched = true; gs.cards[b].matchedBy = userId;
+      gs.flipped = [];
+      gs.pairsFound += 1;
+      gs.pairsBy[userId] = (gs.pairsBy[userId] || 0) + 1;
+      this.addScore(room, gs, userId, 10);
+      gs.lastFlip = { index, result: 'match', by: userId };
+      if (gs.pairsFound >= gs.totalPairs) {
+        this.clearTimers(room);
+        gs.subPhase = 'round_end';
+        gs.endsAt = Date.now() + 4000;
+        this.schedule(room, () => {
+          if (room.gameState === gs) this.finishGame(room, gs.matchScores);
+        }, 4000);
+      } else {
+        this.armCardTimer(room); // match = same player flips again
+      }
+      this.broadcastRoom(room);
+      return;
+    }
+    // Mismatch: show both briefly, flip back, turn passes.
+    gs.lock = true;
+    gs.lastFlip = { index, result: 'mismatch', by: userId };
+    this.clearTimers(room);
+    gs.endsAt = Date.now() + 1100;
+    this.schedule(room, () => {
+      if (room.gameState !== gs || gs.subPhase !== 'playing') return;
+      gs.flipped = [];
+      gs.lock = false;
+      const order = this.getTurnPlayers(room).map((p) => p.id);
+      gs.turnOrder = order;
+      const at = order.indexOf(userId);
+      gs.turnIndex = order.length ? (at + 1) % order.length : 0;
+      this.armCardTimer(room);
+      this.broadcastRoom(room);
+    }, 1100);
+    this.broadcastRoom(room);
+  }
+
   // ==================== FINISH & SANITIZED BROADCAST ====================
   finishGame(room, matchScores = {}) {
     this.clearTimers(room);
@@ -2619,6 +2841,23 @@ export class RoomManager {
         cluesShown: gs.cluesShown,
         answer: reveal ? { ar: gs.entry?.ar, en: gs.entry?.en } : null,
         wrongGuesses: gs.wrongGuesses, guessedBy: gs.guessedBy,
+        matchScores: gs.matchScores, endsAt: gs.endsAt };
+    }
+
+    if (gs.type === 'card-match') {
+      // Hidden faces never leave the server: only flipped/matched cards
+      // reveal rank+suit. The back variant (deck-copy frame color) is
+      // public by design so pairs stay unambiguous above 64 cards.
+      return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
+        cardCount: gs.cardCount, totalPairs: gs.totalPairs, pairsFound: gs.pairsFound,
+        pairsBy: gs.pairsBy, flipped: gs.flipped, lock: gs.lock, lastFlip: gs.lastFlip,
+        turnId: gs.turnOrder.length ? gs.turnOrder[gs.turnIndex % gs.turnOrder.length] : null,
+        cards: gs.cards.map((c, i) => ({
+          variant: c.variant,
+          matched: c.matched,
+          matchedBy: c.matchedBy,
+          face: c.matched || gs.flipped.includes(i) ? { rank: c.rank, suit: c.suit } : null,
+        })),
         matchScores: gs.matchScores, endsAt: gs.endsAt };
     }
 

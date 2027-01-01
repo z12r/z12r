@@ -483,3 +483,86 @@ export function HiddenTreasureGame({ socket, room, myId, lang, timeLeft }) {
     </div>
   );
 }
+
+// ---------- طابق الكروت 🃏 ----------
+const SUIT_SYMBOL = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
+const RANK_AR = { A: 'إكا', K: 'شايب', Q: 'بنت', J: 'ولد' };
+const VARIANT_FRAME = ['#a855f7', '#f59e0b', '#22d3ee'];
+
+export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
+  const gs = room.gameState;
+  const reveal = gs.subPhase === 'round_end';
+  const myTurn = gs.turnId === myId && !reveal && !gs.spectating && !gs.lock;
+  useEffect(() => {
+    if (gs.lastFlip?.result === 'match') sfx.treasure();
+  }, [gs.lastFlip?.index, gs.pairsFound]);
+  const count = gs.cardCount || gs.cards.length;
+  const cols = count <= 20 ? 5 : count <= 32 ? 8 : 10;
+  const pairChips = Object.entries(gs.pairsBy || {})
+    .sort((a, b) => b[1] - a[1])
+    .map(([id, n]) => `${nameOf(room, id)}: ${n} 🃏`);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <TopBar gs={gs} lang={lang}>
+        {ar(lang)
+          ? `🃏 طابقتم ${gs.pairsFound}/${gs.totalPairs} زوج • ${count} كرت${!reveal && timeLeft ? ` • ⏱ ${timeLeft}` : ''}`
+          : `🃏 Matched ${gs.pairsFound}/${gs.totalPairs} pairs • ${count} cards${!reveal && timeLeft ? ` • ⏱ ${timeLeft}s` : ''}`}
+      </TopBar>
+      <div className="panel" style={{ padding: 16, textAlign: 'center' }}>
+        <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 4 }}>
+          {reveal
+            ? (ar(lang) ? '🎉 طابقتم كل الكروت!' : '🎉 All cards matched!')
+            : myTurn
+              ? (gs.flipped.length === 1
+                ? (ar(lang) ? '🃏 اقلب كرتاً ثانياً يطابق الأول' : '🃏 Flip a second card to match the first')
+                : (ar(lang) ? '🃏 دورك! اقلب كرتين متطابقين' : '🃏 Your turn! Flip two matching cards'))
+              : (ar(lang) ? `بانتظار ${nameOf(room, gs.turnId)} يقلب...` : `Waiting for ${nameOf(room, gs.turnId)} to flip...`)}
+        </div>
+        <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 10 }}>
+          {ar(lang)
+            ? 'الإكا مع الإكا والشايب مع الشايب — نفس الرقم ونفس النوع. طابقت؟ تلعب مرة ثانية! وتذكّر أماكن الكروت اللي انقلبت.'
+            : 'Ace with Ace, King with King — same rank and suit. Match and you flip again! Remember where revealed cards were.'}
+        </div>
+        {pairChips.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', marginBottom: 10 }}>
+            {pairChips.map((chip) => <span key={chip} className="pill">{chip}</span>)}
+          </div>
+        )}
+        <div className="card-match-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, maxWidth: cols >= 10 ? 640 : cols >= 8 ? 560 : 420 }}>
+          {gs.cards.map((card, i) => {
+            const faceUp = Boolean(card.face);
+            const red = card.face && (card.face.suit === 'hearts' || card.face.suit === 'diamonds');
+            const rankLabel = card.face ? (ar(lang) && RANK_AR[card.face.rank] ? RANK_AR[card.face.rank] : card.face.rank) : '';
+            return (
+              <button
+                key={i}
+                type="button"
+                className={`baloot-card ${faceUp ? 'face-up' : 'face-down'} ${card.matched ? 'matched' : ''}`}
+                style={{ borderColor: VARIANT_FRAME[card.variant % VARIANT_FRAME.length] }}
+                disabled={!myTurn || faceUp}
+                onClick={() => { sfx.click(); socket.emit('cards:flip', { index: i }); }}
+                aria-label={faceUp ? `${rankLabel} ${SUIT_SYMBOL[card.face.suit]}` : (ar(lang) ? `كرت مقلوب ${i + 1}` : `face-down card ${i + 1}`)}
+              >
+                {faceUp ? (
+                  <span className="baloot-face" style={{ color: red ? '#dc2626' : '#1e1b4b' }}>
+                    <span className="baloot-rank">{rankLabel}</span>
+                    <span className="baloot-suit">{SUIT_SYMBOL[card.face.suit]}</span>
+                  </span>
+                ) : (
+                  <span className="baloot-back" aria-hidden="true">🂠</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {count > 64 && (
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10 }}>
+            {ar(lang)
+              ? 'إطار الكرت يفرّق بين نسخ الورق: البنفسجي يطابق البنفسجي والذهبي يطابق الذهبي.'
+              : 'The card frame separates deck copies: violet matches violet, gold matches gold.'}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

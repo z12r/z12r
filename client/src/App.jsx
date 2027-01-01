@@ -35,6 +35,7 @@ import {
   HelpCircle,
   Gem,
   Share2,
+  Layers,
 } from 'lucide-react';
 import { initDiscordSession, getSocketPath, updateDiscordPresence } from './lib/discord.js';
 import { TEXT } from './lib/i18n.js';
@@ -54,6 +55,7 @@ const MemorySequenceGame = lazy(() => NewGames().then((m) => ({ default: m.Memor
 const GuessPriceGame = lazy(() => NewGames().then((m) => ({ default: m.GuessPriceGame })));
 const WhoAmIGame = lazy(() => NewGames().then((m) => ({ default: m.WhoAmIGame })));
 const HiddenTreasureGame = lazy(() => NewGames().then((m) => ({ default: m.HiddenTreasureGame })));
+const CardMatchGame = lazy(() => NewGames().then((m) => ({ default: m.CardMatchGame })));
 
 // Server sends avatar as a hash; the image must go through our proxy
 // (Discord's sandbox blocks direct cdn.discordapp.com images).
@@ -84,6 +86,7 @@ const GAME_ICONS = {
   'guess-price': Tag,
   'who-am-i': HelpCircle,
   'hidden-treasure': Gem,
+  'card-match': Layers,
 };
 
 const REACTIONS = ['🔥', '😂', '👏', '😮', '🎯', '👑', '⚡', '❤️'];
@@ -146,7 +149,7 @@ class GameErrorBoundary extends React.Component {
 
 
 // Memoized so dock tab switches / unrelated state changes do not re-render
-// all 12 game cards (visible stutter on weak laptops).
+// all 13 game cards (visible stutter on weak laptops).
 const GameCard = memo(function GameCard({ game, lang, isHost, featured, wide, playersLabel, selectLabel, onlyHostLabel, onSelect }) {
   const Icon = GAME_ICONS[game.id] || Sparkles;
   return (
@@ -187,6 +190,8 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState({ entries: [], previousWeek: { entries: [] }, nextReset: null });
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
+  const [customCardCount, setCustomCardCount] = useState('');
+  const [cardCountNote, setCardCountNote] = useState('');
   // Weak-device lite mode: kill blur/shadows/animations; pause when tab hidden.
   useEffect(() => {
     try {
@@ -880,6 +885,66 @@ export default function App() {
                   </div>
                 )}
 
+
+                {selectedGame.id === 'card-match' && (
+                  <div className="setting-box">
+                    <label>{lang === 'ar' ? 'عدد الكروت 🃏 (كل كرت له زوج)' : 'Number of cards 🃏 (every card has a pair)'}</label>
+                    <div className="chip-group">
+                      {[20, 32, 50, 100].map((n) => (
+                        <button
+                          key={n}
+                          className={`chip ${Number(room.settings.cardCount) === n ? 'active' : ''}`}
+                          disabled={!isHost}
+                          onClick={() => { setCardCountNote(''); socketRef.current?.emit('room:update_settings', { cardCount: n }); }}
+                        >
+                          {n} {lang === 'ar' ? 'كرت' : 'cards'}
+                        </button>
+                      ))}
+                    </div>
+                    {isHost && (
+                      <form
+                        style={{ display: 'flex', gap: 6, marginTop: 8 }}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const western = customCardCount.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+                          const n = Math.floor(Number(western));
+                          if (!Number.isFinite(n) || n < 8 || n > 100) {
+                            setCardCountNote(lang === 'ar' ? '⚠️ اكتب عدداً من 8 إلى 100 كرت.' : '⚠️ Enter a number from 8 to 100 cards.');
+                            return;
+                          }
+                          const even = n % 2 === 0 ? n : Math.min(100, n + 1);
+                          setCardCountNote(even !== n
+                            ? (lang === 'ar' ? `العدد لازم يكون زوجي عشان كل كرت له زوج يطابقه — صار ${even} كرت (${even / 2} زوج).` : `The count must be even so every card has a matching pair — set to ${even} cards (${even / 2} pairs).`)
+                            : (lang === 'ar' ? `تمام: ${even} كرت (${even / 2} زوج).` : `Set: ${even} cards (${even / 2} pairs).`));
+                          socketRef.current?.emit('room:update_settings', { cardCount: even });
+                        }}
+                      >
+                        <input
+                          className="input"
+                          style={{ flex: 1, minWidth: 0 }}
+                          value={customCardCount}
+                          onChange={(e) => setCustomCardCount(e.target.value)}
+                          placeholder={lang === 'ar' ? 'عدد مخصص (8-100)' : 'Custom count (8-100)'}
+                          inputMode="numeric"
+                          maxLength={3}
+                          aria-label={lang === 'ar' ? 'عدد كروت مخصص' : 'Custom card count'}
+                        />
+                        <button type="submit" className="btn btn-primary btn-sm">
+                          {lang === 'ar' ? 'تطبيق' : 'Apply'}
+                        </button>
+                      </form>
+                    )}
+                    <div style={{ fontSize: 13, fontWeight: 700, marginTop: 6 }}>
+                      {lang === 'ar'
+                        ? `الحالي: ${Number(room.settings.cardCount) || 32} كرت = ${(Number(room.settings.cardCount) || 32) / 2} زوج`
+                        : `Current: ${Number(room.settings.cardCount) || 32} cards = ${(Number(room.settings.cardCount) || 32) / 2} pairs`}
+                    </div>
+                    {cardCountNote && (
+                      <div role="status" style={{ fontSize: 13, color: '#fbbf24', fontWeight: 700, marginTop: 4 }}>{cardCountNote}</div>
+                    )}
+                  </div>
+                )}
+
                 <div className="setting-box">
                   <label>{lang === 'ar' ? 'عدد اللاعبين المطلوب' : 'Required Players'}</label>
                   <div style={{ fontSize: 15, fontWeight: 800 }}>
@@ -1005,6 +1070,9 @@ export default function App() {
               )}
               {room.gameState.type === 'hidden-treasure' && (
                 <HiddenTreasureGame key={room.gameState.round || 0} socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
+              )}
+              {room.gameState.type === 'card-match' && (
+                <CardMatchGame socket={socketRef.current} room={room} myId={myId} lang={lang} timeLeft={timeLeft} />
               )}
               </Suspense>
               </GameErrorBoundary>

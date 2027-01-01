@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RoomManager } from '../gameEngine.js';
+import { RoomManager, normalizeCardCount, buildCardMatchDeck, cardIdentityKey } from '../gameEngine.js';
 import { createApp, discordUserFromToken } from '../server.js';
 import { GAMES_CATALOG } from '../gameData.js';
 import { QUIZ_QUESTION_BANKS } from '../quizQuestions.js';
@@ -29,8 +29,9 @@ test('room join requires server-derived identity and caps rooms at eight players
   assert.equal(full.error, 'Room is full');
 });
 
-test('game catalog has twelve activities and no Connect Four entry', () => {
-  assert.equal(GAMES_CATALOG.length, 12);
+test('game catalog has thirteen activities and no Connect Four entry', () => {
+  assert.equal(GAMES_CATALOG.length, 13);
+  assert.ok(GAMES_CATALOG.some((game) => game.id === 'card-match' && game.category === 'new'));
   assert.equal(GAMES_CATALOG.some((game) => game.id === 'connect-four'), false);
 });
 
@@ -1367,5 +1368,121 @@ test('points invariant: session total = start total + match points (stale score 
   assert.equal(room.players.get('host1').score, 255);
   assert.equal(room.players.get('bot1').score, 145);
   assert.equal(room.lastResults.ranking.find((r) => r.id === 'host1').totalScore, 255);
+  rooms.clearTimers(room);
+});
+
+test('card-match: exact pairs for presets/custom, odd corrected, variants above 64', () => {
+  assert.equal(normalizeCardCount(50), 50);
+  assert.equal(normalizeCardCount(100), 100);
+  assert.equal(normalizeCardCount(51), 52); // odd -> next even, no unmatched card
+  assert.equal(normalizeCardCount(99), 100);
+  assert.equal(normalizeCardCount(3), 8);
+  assert.equal(normalizeCardCount(500), 100);
+  assert.equal(normalizeCardCount('x'), 32);
+  for (const count of [8, 20, 32, 50, 64, 100]) {
+    const deck = buildCardMatchDeck(count);
+    assert.equal(deck.length, count);
+    const counts = {};
+    for (const card of deck) counts[cardIdentityKey(card)] = (counts[cardIdentityKey(card)] || 0) + 1;
+    assert.ok(Object.values(counts).every((n) => n === 2), `every card paired at ${count}`);
+  }
+  const big = buildCardMatchDeck(100);
+  assert.ok(big.some((c) => c.variant === 1), 'second deck copy variant used above 64 cards');
+  assert.ok(buildCardMatchDeck(50).every((c) => c.variant === 0));
+});
+
+test('card-match: hidden faces never leak; turn, match extra turn, mismatch passes, spectator cannot flip', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'cards', [{ id: '11111', name: 'A' }, { id: '22222', name: 'B' }]);
+  rooms.selectGame(room, '11111', 'card-match');
+  rooms.updateSettings(room, '11111', { cardCount: 51 });
+  assert.equal(room.settings.cardCount, 52); // odd custom corrected server-side
+  rooms.updateSettings(room, '11111', { cardCount: 20 });
+  readyAll(room); assert.equal(rooms.startGame(room, '11111').ok, true);
+  const gs = room.gameState;
+  assert.equal(gs.cards.length, 20);
+  assert.equal(gs.totalPairs, 10);
+  // No hidden face in any sanitized view (player or late spectator).
+  rooms.joinRoom(fakeSocket('s-late'), { roomId: 'cards', user: { id: '33333', name: 'Late' } });
+  for (const viewer of ['11111', '22222', '33333']) {
+    const view = rooms.sanitizeGameStateForUser(room, viewer);
+    assert.ok(view.cards.every((c) => c.face === null), `no leaked faces for ${viewer}`);
+  }
+  assert.equal(rooms.sanitizeGameStateForUser(room, '33333').spectating, true);
+  rooms.flipCard(room, '33333', 0); // spectator cannot flip
+  assert.equal(gs.flipped.length, 0);
+  const turnId = gs.turnOrder[gs.turnIndex];
+  const otherId = turnId === '11111' ? '22222' : '11111';
+  rooms.flipCard(room, otherId, 0); // not their turn
+  assert.equal(gs.flipped.length, 0);
+  // Mismatch: two different identities flip back and turn passes.
+  const first = 0;
+  const mismatch = gs.cards.findIndex((c, i) => i !== first && cardIdentityKey(c) !== cardIdentityKey(gs.cards[first]));
+  rooms.flipCard(room, turnId, first);
+  const midView = rooms.sanitizeGameStateForUser(room, '33333');
+  assert.ok(midView.cards[first].face, 'flipped card is visible to spectator');
+  assert.equal(midView.cards.filter((c) => c.face).length, 1, 'only the flipped card is revealed');
+  rooms.flipCard(room, turnId, mismatch);
+  assert.equal(gs.lock, true);
+  const revealTimer = room.timers[room.timers.length - 1];
+  revealTimer._onTimeout(); clearTimeout(revealTimer);
+  assert.equal(gs.flipped.length, 0);
+  assert.equal(gs.turnOrder[gs.turnIndex], otherId, 'mismatch passes the turn');
+  // Match: pair stays, +10, same player flips again.
+  const a = gs.cards.findIndex((c) => !c.matched);
+  const b = gs.cards.findIndex((c, i) => i !== a && cardIdentityKey(c) === cardIdentityKey(gs.cards[a]));
+  rooms.flipCard(room, otherId, a);
+  rooms.flipCard(room, otherId, b);
+  assert.equal(gs.pairsFound, 1);
+  assert.equal(gs.pairsBy[otherId], 1);
+  assert.equal(gs.matchScores[otherId], 10);
+  assert.equal(gs.turnOrder[gs.turnIndex], otherId, 'match keeps the turn');
+  assert.ok(gs.cards[a].matched && gs.cards[b].matched);
+  rooms.clearTimers(room);
+});
+
+test('card-match: solo with bot completes; layout does not repeat in room', () => {
+  const rooms = manager();
+  const { room } = roomWith(rooms, 'cards-solo', [{ id: '11111', name: 'A' }]);
+  rooms.addDemoBot(room, '11111');
+  rooms.selectGame(room, '11111', 'card-match');
+  rooms.updateSettings(room, '11111', { cardCount: 20 });
+  readyAll(room); assert.equal(rooms.startGame(room, '11111').ok, true);
+  const gs = room.gameState;
+  const layout1 = gs.cards.map(cardIdentityKey).join(',');
+  // Simulate: human flips known pairs, bot uses its own chooser on its turns.
+  let guard = 0;
+  while (gs.pairsFound < gs.totalPairs && guard < 500) {
+    guard += 1;
+    rooms.clearTimers(room);
+    if (gs.lock) { // resolve mismatch reveal manually
+      gs.flipped = []; gs.lock = false;
+      gs.turnIndex = (gs.turnIndex + 1) % gs.turnOrder.length;
+      continue;
+    }
+    const turnId = gs.turnOrder[gs.turnIndex];
+    const player = room.players.get(turnId);
+    if (player?.isBot) {
+      const idx = rooms.chooseBotCardIndex(room, turnId);
+      assert.notEqual(idx, null);
+      rooms.flipCard(room, turnId, idx);
+    } else if (gs.flipped.length === 1) {
+      const mate = gs.cards.findIndex((c, i) => i !== gs.flipped[0] && !c.matched
+        && cardIdentityKey(c) === cardIdentityKey(gs.cards[gs.flipped[0]]));
+      rooms.flipCard(room, turnId, mate);
+    } else {
+      const a = gs.cards.findIndex((c) => !c.matched);
+      rooms.flipCard(room, turnId, a);
+    }
+  }
+  assert.equal(gs.pairsFound, gs.totalPairs, 'match completes');
+  assert.equal(gs.subPhase, 'round_end');
+  rooms.clearTimers(room);
+  rooms.finishGame(room, gs.matchScores);
+  assert.equal(room.phase, 'results');
+  // Play again: new layout, never the same positions.
+  rooms.selectGame(room, '11111', 'card-match');
+  readyAll(room); assert.equal(rooms.startGame(room, '11111').ok, true);
+  assert.notEqual(room.gameState.cards.map(cardIdentityKey).join(','), layout1);
   rooms.clearTimers(room);
 });
