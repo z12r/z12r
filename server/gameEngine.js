@@ -39,10 +39,10 @@ const CODE_COLORS = [
 ];
 
 // ---- طابق الكروت (Baloot memory pairs) ----
-// Baloot deck: 8 ranks x 4 suits = 32 unique cards. A pair is two identical
-// cards. Counts above 64 cards (32 pairs) reuse ranks/suits from a second
-// deck copy whose back frame has a different color (variant), so every pair
-// stays unambiguous: match = same rank + suit + variant.
+// Baloot deck: 8 ranks x 4 suits = 32 unique cards. ALL backs identical.
+// Match = same rank + suit only. Counts above 64 reuse identities, so an
+// identity may appear 4 times; every identity count is always even (2 or 4),
+// so any two identical cards match and the board always fully clears.
 export const CARD_RANKS = ['A', 'K', 'Q', 'J', '10', '9', '8', '7'];
 export const CARD_SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
 export const CARD_COUNT_MIN = 8;
@@ -63,18 +63,16 @@ export function buildCardMatchDeck(count) {
   const total = normalizeCardCount(count);
   const cards = [];
   for (let pair = 0; pair < total / 2; pair += 1) {
-    const variant = Math.floor(pair / 32);
     const within = pair % 32;
     const identity = {
       rank: CARD_RANKS[Math.floor(within / 4)],
       suit: CARD_SUITS[within % 4],
-      variant,
     };
     cards.push({ ...identity }, { ...identity });
   }
   return cards;
 }
-export const cardIdentityKey = (card) => `${card.rank}|${card.suit}|${card.variant}`;
+export const cardIdentityKey = (card) => `${card.rank}|${card.suit}`;
 
 const AVATAR_COLORS = [
   '#5865F2', '#EB459E', '#FEE75C', '#57F287',
@@ -2846,14 +2844,12 @@ export class RoomManager {
 
     if (gs.type === 'card-match') {
       // Hidden faces never leave the server: only flipped/matched cards
-      // reveal rank+suit. The back variant (deck-copy frame color) is
-      // public by design so pairs stay unambiguous above 64 cards.
+      // reveal rank+suit. All backs identical; nothing distinguishes them.
       return { type: gs.type, round: gs.round, totalRounds: gs.totalRounds, subPhase: gs.subPhase,
         cardCount: gs.cardCount, totalPairs: gs.totalPairs, pairsFound: gs.pairsFound,
         pairsBy: gs.pairsBy, flipped: gs.flipped, lock: gs.lock, lastFlip: gs.lastFlip,
         turnId: gs.turnOrder.length ? gs.turnOrder[gs.turnIndex % gs.turnOrder.length] : null,
         cards: gs.cards.map((c, i) => ({
-          variant: c.variant,
           matched: c.matched,
           matchedBy: c.matchedBy,
           face: c.matched || gs.flipped.includes(i) ? { rank: c.rank, suit: c.suit } : null,

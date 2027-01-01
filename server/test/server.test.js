@@ -1371,7 +1371,7 @@ test('points invariant: session total = start total + match points (stale score 
   rooms.clearTimers(room);
 });
 
-test('card-match: exact pairs for presets/custom, odd corrected, variants above 64', () => {
+test('card-match: exact pairs for presets/custom, odd corrected, identical backs (no variant)', () => {
   assert.equal(normalizeCardCount(50), 50);
   assert.equal(normalizeCardCount(100), 100);
   assert.equal(normalizeCardCount(51), 52); // odd -> next even, no unmatched card
@@ -1384,11 +1384,12 @@ test('card-match: exact pairs for presets/custom, odd corrected, variants above 
     assert.equal(deck.length, count);
     const counts = {};
     for (const card of deck) counts[cardIdentityKey(card)] = (counts[cardIdentityKey(card)] || 0) + 1;
-    assert.ok(Object.values(counts).every((n) => n === 2), `every card paired at ${count}`);
+    assert.ok(Object.values(counts).every((n) => n % 2 === 0), `every identity count even at ${count}`);
+    assert.ok(deck.every((c) => !('variant' in c)), 'no variant on any card');
   }
-  const big = buildCardMatchDeck(100);
-  assert.ok(big.some((c) => c.variant === 1), 'second deck copy variant used above 64 cards');
-  assert.ok(buildCardMatchDeck(50).every((c) => c.variant === 0));
+  const bigCounts = {};
+  for (const c of buildCardMatchDeck(100)) bigCounts[cardIdentityKey(c)] = (bigCounts[cardIdentityKey(c)] || 0) + 1;
+  assert.ok(Object.values(bigCounts).every((n) => n === 2 || n === 4), '100 cards: identities appear 2 or 4 times, always clearable');
 });
 
 test('card-match: hidden faces never leak; turn, match extra turn, mismatch passes, spectator cannot flip', () => {
@@ -1407,6 +1408,7 @@ test('card-match: hidden faces never leak; turn, match extra turn, mismatch pass
   for (const viewer of ['11111', '22222', '33333']) {
     const view = rooms.sanitizeGameStateForUser(room, viewer);
     assert.ok(view.cards.every((c) => c.face === null), `no leaked faces for ${viewer}`);
+    assert.ok(view.cards.every((c) => !('variant' in c)), 'no back-distinguishing info sent');
   }
   assert.equal(rooms.sanitizeGameStateForUser(room, '33333').spectating, true);
   rooms.flipCard(room, '33333', 0); // spectator cannot flip

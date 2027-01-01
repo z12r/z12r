@@ -2558,9 +2558,20 @@ html.lite-mode .btn-success:disabled { background-color: #14532d !important; col
 .player-actions { margin-inline-start: auto; }
 
 /* ---- طابق الكروت (Baloot memory pairs) ---- */
+.card-match-panel { max-width: 100%; min-width: 0; overflow-x: hidden; box-sizing: border-box; }
+.card-match-instruction { overflow-wrap: break-word; word-break: break-word; max-width: 100%; }
 .card-match-grid {
-  display: grid; gap: 6px; margin: 0 auto; width: 100%; direction: ltr;
+  display: grid; gap: 5px; margin: 0 auto; direction: ltr; box-sizing: border-box;
+  min-width: 0; container-type: inline-size;
+  /* Fit one screen: width capped by panel AND by available height
+     (100dvh minus app topbar/dock/game header) x board aspect ratio. */
+  --board-chrome: 330px;
+  width: min(100%, 880px, calc((100dvh - var(--board-chrome)) * var(--board-ratio, 1)));
 }
+@media (max-width: 699px) {
+  .card-match-grid { --board-chrome: 400px; gap: 4px; }
+}
+.card-match-grid > * { min-width: 0; }
 .baloot-card {
   aspect-ratio: 5 / 7; border-radius: 8px; border: 2px solid #a855f7;
   padding: 0; cursor: pointer; min-width: 0; overflow: hidden;
@@ -2574,11 +2585,11 @@ html.lite-mode .btn-success:disabled { background-color: #14532d !important; col
 .baloot-card.face-up { background: #fff; cursor: default; }
 .baloot-card.matched { background: #dcfce7; opacity: .75; }
 .baloot-card:disabled { cursor: default; }
-.baloot-back { font-size: clamp(14px, 3.4vw, 26px); line-height: 1; }
+.baloot-back { font-size: calc(100cqw / var(--cols, 8) * 0.42); line-height: 1; }
 .baloot-face {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   height: 100%; font-weight: 900; line-height: 1.05;
 }
-.baloot-rank { font-size: clamp(10px, 2.6vw, 19px); }
-.baloot-suit { font-size: clamp(13px, 3.4vw, 24px); }
+.baloot-rank { font-size: calc(100cqw / var(--cols, 8) * 0.3); }
+.baloot-suit { font-size: calc(100cqw / var(--cols, 8) * 0.4); }
 html.lite-mode .baloot-card.face-down { background: #4c1d95; }

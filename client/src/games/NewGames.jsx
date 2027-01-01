@@ -82,7 +82,7 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
     }} />
   );
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, width: '100%', maxWidth: '100%' }}>
       <TopBar gs={gs} lang={lang}>
         {ar(lang)
           ? `محاولة ${gs.guesses.length} / ${gs.maxAttempts} — اختاروا 4 ألوان`
@@ -97,7 +97,7 @@ export function CodeBreakerGame({ socket, room, myId, lang }) {
         </div>
       ) : (
         <>
-          <div className="panel" style={{ padding: 16, textAlign: 'center' }}>
+          <div className="panel card-match-panel" style={{ padding: 12, textAlign: 'center' }}>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 14, minHeight: 40 }}>
               {[0, 1, 2, 3].map((i) => (
                 <button key={i} type="button" aria-label={ar(lang) ? 'مسح الخانة' : 'Clear slot'}
@@ -441,7 +441,7 @@ export function HiddenTreasureGame({ socket, room, myId, lang, timeLeft }) {
           : `💎 ${gs.treasuresFound}/${gs.treasuresTotal} • ⛏️ ${gs.digsLeft} digs left${!reveal && timeLeft ? ` • ⏱ ${timeLeft}s` : ''}`}
       </TopBar>
       <div className="panel" style={{ padding: 16, textAlign: 'center' }}>
-        <div style={{ fontWeight: 900, fontSize: 16, marginBottom: 4 }}>
+        <div style={{ fontWeight: 900, fontSize: 15, marginBottom: 2 }}>
           {reveal
             ? (gs.treasuresFound >= gs.treasuresTotal
               ? (ar(lang) ? '🎉 جمعتم كل الكنوز!' : '🎉 You found all the treasure!')
@@ -487,7 +487,6 @@ export function HiddenTreasureGame({ socket, room, myId, lang, timeLeft }) {
 // ---------- طابق الكروت 🃏 ----------
 const SUIT_SYMBOL = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
 const RANK_AR = { A: 'إكا', K: 'شايب', Q: 'بنت', J: 'ولد' };
-const VARIANT_FRAME = ['#a855f7', '#f59e0b', '#22d3ee'];
 
 export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
   const gs = room.gameState;
@@ -497,7 +496,20 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
     if (gs.lastFlip?.result === 'match') sfx.treasure();
   }, [gs.lastFlip?.index, gs.pairsFound]);
   const count = gs.cardCount || gs.cards.length;
-  const cols = count <= 20 ? 5 : count <= 32 ? 8 : 10;
+  // Whole board on ONE screen (even 100 cards), like mobile: landscape
+  // uses more columns/fewer rows; grid width is capped by available
+  // height x board aspect ratio in CSS, so no scrolling either way.
+  const [landscape, setLandscape] = useState(() => window.innerWidth >= 700);
+  useEffect(() => {
+    const onResize = () => setLandscape(window.innerWidth >= 700);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const cols = landscape
+    ? (count <= 20 ? 10 : count <= 32 ? 8 : count <= 50 ? 10 : count <= 64 ? 16 : 20)
+    : (count <= 20 ? 5 : count <= 32 ? 8 : 10);
+  const rows = Math.ceil(count / cols);
+  const boardRatio = (cols * (5 / 7)) / rows; // grid width / grid height
   const pairChips = Object.entries(gs.pairsBy || {})
     .sort((a, b) => b[1] - a[1])
     .map(([id, n]) => `${nameOf(room, id)}: ${n} 🃏`);
@@ -518,17 +530,20 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
                 : (ar(lang) ? '🃏 دورك! اقلب كرتين متطابقين' : '🃏 Your turn! Flip two matching cards'))
               : (ar(lang) ? `بانتظار ${nameOf(room, gs.turnId)} يقلب...` : `Waiting for ${nameOf(room, gs.turnId)} to flip...`)}
         </div>
-        <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 10 }}>
+        <div className="card-match-instruction" style={{ fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 6 }}>
           {ar(lang)
             ? 'الإكا مع الإكا والشايب مع الشايب — نفس الرقم ونفس النوع. طابقت؟ تلعب مرة ثانية! وتذكّر أماكن الكروت اللي انقلبت.'
             : 'Ace with Ace, King with King — same rank and suit. Match and you flip again! Remember where revealed cards were.'}
         </div>
         {pairChips.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', marginBottom: 10 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center', marginBottom: 6 }}>
             {pairChips.map((chip) => <span key={chip} className="pill">{chip}</span>)}
           </div>
         )}
-        <div className="card-match-grid" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, maxWidth: cols >= 10 ? 640 : cols >= 8 ? 560 : 420 }}>
+        <div className="card-match-grid" style={{
+          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+          '--cols': cols, '--board-ratio': boardRatio,
+        }}>
           {gs.cards.map((card, i) => {
             const faceUp = Boolean(card.face);
             const red = card.face && (card.face.suit === 'hearts' || card.face.suit === 'diamonds');
@@ -538,7 +553,6 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
                 key={i}
                 type="button"
                 className={`baloot-card ${faceUp ? 'face-up' : 'face-down'} ${card.matched ? 'matched' : ''}`}
-                style={{ borderColor: VARIANT_FRAME[card.variant % VARIANT_FRAME.length] }}
                 disabled={!myTurn || faceUp}
                 onClick={() => { sfx.click(); socket.emit('cards:flip', { index: i }); }}
                 aria-label={faceUp ? `${rankLabel} ${SUIT_SYMBOL[card.face.suit]}` : (ar(lang) ? `كرت مقلوب ${i + 1}` : `face-down card ${i + 1}`)}
@@ -555,13 +569,6 @@ export function CardMatchGame({ socket, room, myId, lang, timeLeft }) {
             );
           })}
         </div>
-        {count > 64 && (
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10 }}>
-            {ar(lang)
-              ? 'إطار الكرت يفرّق بين نسخ الورق: البنفسجي يطابق البنفسجي والذهبي يطابق الذهبي.'
-              : 'The card frame separates deck copies: violet matches violet, gold matches gold.'}
-          </div>
-        )}
       </div>
     </div>
   );
