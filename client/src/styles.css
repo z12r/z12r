@@ -2707,3 +2707,72 @@ button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hove
     max-height: none !important;
   }
 }
+
+/* ---- Mobile scroll ghosting, round 3 (phone video 2027-01-01):
+   upward scroll works, but panels/text still duplicate+smear DURING
+   scroll and settle clean when stopped — classic iOS Discord-webview
+   repaint of translucent/gradient/rounded-clipped layers, plus the
+   long-press Copy/Look Up popup. Fixes: no text selection/callout,
+   scroller on its own composited layer, zero gradients and zero
+   fixed/sticky on mobile, smaller radii, no overflow clipping on
+   cards, full-width 2-col grid (odd last card spans the row). ---- */
+@media (max-width: 900px) {
+  .app-shell, .app-shell button, .game-card, .panel, .sidebar,
+  .topbar, .dock-menu, .baloot-card {
+    -webkit-user-select: none !important;
+    user-select: none !important;
+    -webkit-touch-callout: none !important;
+  }
+  .app-shell input, .app-shell textarea, .app-shell select {
+    -webkit-user-select: text !important;
+    user-select: text !important;
+    -webkit-touch-callout: default !important;
+  }
+  .workspace {
+    transform: translateZ(0);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    -webkit-overflow-scrolling: touch;
+    width: 100%;
+  }
+  .app-shell *, .app-shell *::before, .app-shell *::after {
+    background-image: none !important;
+  }
+  .game-card, .panel, .sidebar, .topbar, .dock-menu, .modal-card,
+  .hero-banner, .waiting-host-banner, .spectate-banner, .team-score-bar {
+    border-radius: 12px !important;
+    overflow: visible !important;
+  }
+  .game-card { background-color: #1b1245 !important; }
+  .panel, .sidebar, .topbar, .dock-menu { background-color: #171038 !important; }
+  .pill, .chip, .tab-btn, .setting-box, .btn-ghost, .player-row,
+  .team-member, .game-topbar {
+    background-color: #1e1448 !important;
+    border-radius: 10px;
+  }
+  .pill { border-radius: 999px; }
+  .game-badge, .badge { background-color: #2a1b5e !important; }
+  .chip.active, .tab-btn.active, .btn-primary { background-color: #7c3aed !important; }
+  /* Zero fixed/sticky on mobile: overlays become absolute (body is
+     overflow:hidden, so inset:0 still covers the viewport), dock and
+     topbar already static/relative in flow. */
+  .floating-reactions { display: none !important; position: static !important; }
+  .modal-backdrop, .join-screen, .join-screen::before,
+  .join-ambient, .join-grid-glow, .app-shell::before, .app-shell::after {
+    position: absolute !important;
+  }
+  .dock-menu { position: static !important; }
+  .topbar { position: relative !important; }
+  /* Full-width lobby layout: stage + player panel stack full width,
+     game grid 2 columns filling the row; an odd last card (e.g.
+     طابق الكروت as 13th) spans both columns instead of half-width. */
+  .stage, .sidebar { width: 100% !important; max-width: none !important; }
+  .games-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    width: 100% !important;
+  }
+  .games-grid > .game-card { min-width: 0 !important; width: auto !important; }
+  .games-grid > .game-card:last-child:nth-child(odd) { grid-column: span 2 !important; }
+}
