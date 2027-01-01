@@ -35,6 +35,7 @@ import {
   Gem,
   Share2,
   Layers,
+  Clapperboard,
 } from 'lucide-react';
 import { initDiscordSession, getSocketPath, updateDiscordPresence } from './lib/discord.js';
 import { TEXT } from './lib/i18n.js';
@@ -55,6 +56,9 @@ const GuessPriceGame = lazy(() => NewGames().then((m) => ({ default: m.GuessPric
 const WhoAmIGame = lazy(() => NewGames().then((m) => ({ default: m.WhoAmIGame })));
 const HiddenTreasureGame = lazy(() => NewGames().then((m) => ({ default: m.HiddenTreasureGame })));
 const CardMatchGame = lazy(() => NewGames().then((m) => ({ default: m.CardMatchGame })));
+
+// 🎬 أفلام ومسلسلات: separate legal catalog section, lazy so games stay light.
+const MediaSection = lazy(() => import('./media/MediaSection.jsx'));
 
 // Server sends avatar as a hash; the image must go through our proxy
 // (Discord's sandbox blocks direct cdn.discordapp.com images).
@@ -192,6 +196,7 @@ export default function App() {
   const [dockSection, setDockSection] = useState('home');
   const [leaderboard, setLeaderboard] = useState({ entries: [], previousWeek: { entries: [] }, nextReset: null });
   const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const [showMedia, setShowMedia] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [customCardCount, setCustomCardCount] = useState('');
   const [setupTab, setSetupTab] = useState('settings');
@@ -470,6 +475,7 @@ export default function App() {
     if (['setup', 'playing', 'results'].includes(room?.phase)) {
       setDockSection('games');
       setShowLeaderboard(false);
+      setShowMedia(false);
       setSetupTab('settings');
     }
   }, [room?.phase]);
@@ -478,7 +484,14 @@ export default function App() {
     // Mobile: native DOCUMENT scrolling (no inner scroller — it trapped
     // upward scroll in the Discord webview). Desktop: .stage scroller.
     setDockSection(section);
+    setShowMedia(section === 'media');
     sfx.click();
+    if (section === 'media') {
+      setShowLeaderboard(false);
+      document.querySelector('.app-shell')?.scrollTo(0, 0);
+      window.scrollTo(0, 0);
+      return;
+    }
     if (window.innerWidth <= 700) {
       // Mobile: dock switches VIEWS (one screen each); the fixed
       // .app-shell root is the only scroller — reset it to top.
@@ -738,6 +751,13 @@ export default function App() {
       )}
 
       {/* Main Content + Sidebar */}
+      {showMedia ? (
+        <GameErrorBoundary lang={lang}>
+          <Suspense fallback={<div className="panel" style={{ textAlign: 'center', margin: '24px auto', padding: 30 }}>{lang === 'ar' ? 'جارٍ تحميل الأفلام والمسلسلات…' : 'Loading movies & series…'}</div>}>
+            <MediaSection lang={lang} userId={myId} onBack={() => goToSection('games')} />
+          </Suspense>
+        </GameErrorBoundary>
+      ) : (
       <div className="workspace">
         <main className="stage" ref={stageRef}>
           <GameErrorBoundary lang={lang}>
@@ -1487,6 +1507,7 @@ export default function App() {
           </GameErrorBoundary>
         </aside>
       </div>
+      )}
 
       {/* Floating bottom dock menu (violet futuristic design) */}
       <nav className="dock-menu" aria-label={lang === 'ar' ? 'القائمة الرئيسية' : 'Main menu'}>
@@ -1495,6 +1516,7 @@ export default function App() {
           { id: 'games', label: lang === 'ar' ? 'الألعاب' : 'Games', Icon: Gamepad2 },
           { id: 'players', label: lang === 'ar' ? 'اللاعبون' : 'Players', Icon: Users, badge: room?.players?.length || 0 },
           { id: 'leaderboard', label: t.leaderboard, Icon: Trophy },
+          { id: 'media', label: lang === 'ar' ? '🎬 أفلام ومسلسلات' : '🎬 Movies & Series', Icon: Clapperboard },
         ].map(({ id, label, Icon, badge }) => (
           <button
             key={id}

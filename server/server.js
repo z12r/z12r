@@ -8,6 +8,7 @@ import dotenv from 'dotenv';
 import { Server as SocketIOServer } from 'socket.io';
 import { RoomManager } from './gameEngine.js';
 import { Leaderboard } from './leaderboard.js';
+import { registerMediaRoutes } from './media.js';
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env') });
 const __filename = fileURLToPath(import.meta.url);
@@ -167,6 +168,8 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       "script-src 'self'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https://cdn.discordapp.com",
+      // Official Apple movie previews only (legal trailers in the media section).
+      "media-src 'self' https://video-ssl.itunes.apple.com",
       "connect-src 'self' https: wss:",
       "font-src 'self' data:",
       "object-src 'none'",
@@ -234,6 +237,9 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
       return res.status(502).json({ ok: false, error: 'Leaderboard unavailable', entries: [], previousWeek: { weekStart: null, entries: [] } });
     }
   });
+
+  // Legal movies & series catalog (Apple RSS + TVMaze, proxied + cached).
+  registerMediaRoutes(app, httpRateLimit);
 
   // Discord's Activity sandbox blocks direct cdn.discordapp.com images,
   // so serve player avatars through our own origin.
