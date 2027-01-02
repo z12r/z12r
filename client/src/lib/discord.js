@@ -20,17 +20,19 @@ export function getSocketPath() {
 // inside the Activity. Needs the rpc.activities.write scope; failures are
 // ignored so presence problems never block joining.
 const presenceStartedAt = Date.now();
-export async function updateDiscordPresence(discordSdk, details, state) {
+export async function updateDiscordPresence(discordSdk, details, state, partySize) {
   if (!discordSdk?.commands?.setActivity) return;
   try {
-    await discordSdk.commands.setActivity({
-      activity: {
-        type: 0,
-        details: details || 'يلعب في قروب العيال',
-        state: state || 'في قروب العيال',
-        timestamps: { start: presenceStartedAt },
-      },
-    });
+    const activity = {
+      type: 0,
+      details: details || 'يلعب في قروب العيال',
+      state: state || 'في قروب العيال',
+      timestamps: { start: presenceStartedAt },
+      // Art asset uploaded in the Developer Portal (Activities > Art Assets).
+      assets: { large_image: 'embedded_cover', large_text: 'قروب العيال' },
+    };
+    if (partySize > 0) activity.party = { size: [partySize, 10] };
+    await discordSdk.commands.setActivity({ activity });
   } catch {
     // Presence is best-effort only.
   }

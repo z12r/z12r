@@ -446,14 +446,15 @@ export default function App() {
     if (!session?.discordSdk || !room) return;
     const gameName = selectedGame ? (lang === 'ar' ? selectedGame.titleAr : selectedGame.titleEn) : '';
     const group = 'قروب العيال';
+    const partySize = connectedHumans.length;
     if (room.phase === 'playing' && gameName) {
-      updateDiscordPresence(session.discordSdk, `يلعب ${gameName}`, group);
+      updateDiscordPresence(session.discordSdk, `يلعب ${gameName}`, group, partySize);
     } else if ((room.phase === 'setup' || room.phase === 'results') && gameName) {
-      updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, gameName);
+      updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, gameName, partySize);
     } else {
-      updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, 'في قروب العيال');
+      updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, 'في قروب العيال', partySize);
     }
-  }, [session?.discordSdk, room?.phase, selectedGame?.id, lang]);
+  }, [session?.discordSdk, room?.phase, selectedGame?.id, lang, connectedHumans.length]);
 
   const filteredCatalog = useMemo(() => {
     if (!room?.catalog) return [];
