@@ -8,6 +8,7 @@ import dotenv from 'dotenv';
 import { Server as SocketIOServer } from 'socket.io';
 import { RoomManager } from './gameEngine.js';
 import { Leaderboard } from './leaderboard.js';
+import { DISCOVERY_MEDIA } from './discoveryMedia.js';
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env') });
 const __filename = fileURLToPath(import.meta.url);
@@ -204,6 +205,15 @@ export function createApp({ enableStatic = true, leaderboard = new Leaderboard()
     clientId: process.env.DISCORD_CLIENT_ID || process.env.VITE_DISCORD_CLIENT_ID || '',
     botName: 'ZZUE',
   }));
+  // Discovery listing media (Developer Portal links here). Whitelist only:
+  // the name is a Map key lookup, never a filesystem path.
+  app.get('/discovery/:name', (req, res) => {
+    const buffer = DISCOVERY_MEDIA.get(req.params.name);
+    if (!buffer) return res.status(404).json({ error: 'Not found' });
+    res.set('Content-Type', 'image/jpeg');
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    return res.send(buffer);
+  });
 
   async function handleTokenExchange(req, res) {
     try {
