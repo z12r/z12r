@@ -31,8 +31,17 @@ export async function updateDiscordPresence(discordSdk, details, state, partySiz
       // Art asset uploaded in the Developer Portal (Activities > Art Assets).
       assets: { large_image: 'embedded_cover', large_text: 'قروب العيال' },
     };
-    if (partySize > 0) activity.party = { size: [partySize, 10] };
-    await discordSdk.commands.setActivity({ activity });
+    if (partySize > 0) {
+      activity.party = { id: discordSdk.instanceId || 'zzue-party', size: [partySize, 10] };
+    }
+    try {
+      await discordSdk.commands.setActivity({ activity });
+    } catch {
+      // If Discord rejects the art asset or party fields, fall back to a
+      // plain activity so the Playing card still appears on the profile.
+      const { assets, party, ...plain } = activity;
+      await discordSdk.commands.setActivity({ activity: plain });
+    }
   } catch {
     // Presence is best-effort only.
   }
