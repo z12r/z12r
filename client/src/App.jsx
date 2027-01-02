@@ -447,7 +447,7 @@ export default function App() {
     const gameName = selectedGame ? (lang === 'ar' ? selectedGame.titleAr : selectedGame.titleEn) : '';
     const group = 'قروب العيال';
     // Presence count includes bots too, per Firas: adding bots updates it.
-    const partySize = Math.min(10, (room.players || []).filter((p) => p.connected !== false).length);
+    const partySize = Math.min(8, (room.players || []).filter((p) => p.connected !== false).length);
     const menus = {
       home: 'القائمة الرئيسية',
       games: 'قائمة الألعاب',

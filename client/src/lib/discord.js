@@ -26,10 +26,10 @@ export async function updateDiscordPresence(discordSdk, details, state, partySiz
     const activity = {
       type: 0,
       // Firas wants only the current menu/game line plus the count in
-      // exactly this shape: القائمة الرئيسية ( 1 من 10 )
+      // exactly this shape: القائمة الرئيسية ( 1 من 8 )
       // The count is written manually (no Discord party field) so the
       // spacing inside the parentheses stays exactly as he asked.
-      state: `${state || details || 'القائمة الرئيسية'} ( ${partySize > 0 ? partySize : 1} من 10 )`,
+      state: `${state || details || 'القائمة الرئيسية'} ( ${partySize > 0 ? partySize : 1} من 8 )`,
       timestamps: { start: presenceStartedAt },
       // Art asset uploaded in the Developer Portal (Activities > Art Assets).
       assets: { large_image: 'embedded_cover', large_text: 'قروب العيال' },
