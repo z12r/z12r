@@ -26,7 +26,7 @@ export async function updateDiscordPresence(discordSdk, details, state, partySiz
     const activity = {
       type: 0,
       details: details || 'يلعب في قروب العيال',
-      state: state || 'في قروب العيال',
+      state: state || 'القائمة الرئيسية',
       timestamps: { start: presenceStartedAt },
       // Art asset uploaded in the Developer Portal (Activities > Art Assets).
       assets: { large_image: 'embedded_cover', large_text: 'قروب العيال' },

@@ -447,14 +447,19 @@ export default function App() {
     const gameName = selectedGame ? (lang === 'ar' ? selectedGame.titleAr : selectedGame.titleEn) : '';
     const group = 'قروب العيال';
     const partySize = connectedHumans.length;
-    if (room.phase === 'playing' && gameName) {
-      updateDiscordPresence(session.discordSdk, `يلعب ${gameName}`, group, partySize);
-    } else if ((room.phase === 'setup' || room.phase === 'results') && gameName) {
-      updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, gameName, partySize);
-    } else {
-      updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, 'في قروب العيال', partySize);
-    }
-  }, [session?.discordSdk, room?.phase, selectedGame?.id, lang, connectedHumans.length]);
+    const menus = {
+      home: 'القائمة الرئيسية',
+      games: 'قائمة الألعاب',
+      players: 'اللاعبون',
+      leaderboard: 'الصدارة',
+    };
+    let where = menus[dockSection] || menus.home;
+    if (showLeaderboard) where = menus.leaderboard;
+    if (room.phase === 'playing' && gameName) where = gameName;
+    else if (room.phase === 'setup' && gameName) where = `إعداد ${gameName}`;
+    else if (room.phase === 'results' && gameName) where = `نتائج ${gameName}`;
+    updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, where, partySize);
+  }, [session?.discordSdk, room?.phase, selectedGame?.id, lang, connectedHumans.length, dockSection, showLeaderboard]);
 
   const filteredCatalog = useMemo(() => {
     if (!room?.catalog) return [];
