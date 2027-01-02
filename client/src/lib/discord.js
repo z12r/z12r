@@ -26,7 +26,9 @@ export async function updateDiscordPresence(discordSdk, details, state, partySiz
     const activity = {
       type: 0,
       details: details || 'يلعب في قروب العيال',
-      state: state || 'القائمة الرئيسية',
+      // Trailing LRM keeps Discord's "(1 of 10)" party text in correct
+      // order after the Arabic state instead of rendering "(of 10 1)".
+      state: `${state || 'القائمة الرئيسية'}\u200e`,
       timestamps: { start: presenceStartedAt },
       // Art asset uploaded in the Developer Portal (Activities > Art Assets).
       assets: { large_image: 'embedded_cover', large_text: 'قروب العيال' },
