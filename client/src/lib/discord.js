@@ -25,17 +25,15 @@ export async function updateDiscordPresence(discordSdk, details, state, partySiz
   try {
     const activity = {
       type: 0,
-      // Firas wants only the current menu/game line plus the party count,
-      // no "يلعب في قروب العيال" line. Trailing LRM keeps Discord's
-      // "(1 of 10)" party text in correct order after the Arabic state.
-      state: `${state || details || 'القائمة الرئيسية'}\u200e`,
+      // Firas wants only the current menu/game line plus the count in
+      // exactly this shape: القائمة الرئيسية ( 1 من 10 )
+      // The count is written manually (no Discord party field) so the
+      // spacing inside the parentheses stays exactly as he asked.
+      state: `${state || details || 'القائمة الرئيسية'} ( ${partySize > 0 ? partySize : 1} من 10 )`,
       timestamps: { start: presenceStartedAt },
       // Art asset uploaded in the Developer Portal (Activities > Art Assets).
       assets: { large_image: 'embedded_cover', large_text: 'قروب العيال' },
     };
-    if (partySize > 0) {
-      activity.party = { id: discordSdk.instanceId || 'zzue-party', size: [partySize, 10] };
-    }
     try {
       await discordSdk.commands.setActivity({ activity });
     } catch {
