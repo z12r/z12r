@@ -446,7 +446,8 @@ export default function App() {
     if (!session?.discordSdk || !room) return;
     const gameName = selectedGame ? (lang === 'ar' ? selectedGame.titleAr : selectedGame.titleEn) : '';
     const group = 'قروب العيال';
-    const partySize = connectedHumans.length;
+    // Presence count includes bots too, per Firas: adding bots updates it.
+    const partySize = Math.min(10, (room.players || []).filter((p) => p.connected !== false).length);
     const menus = {
       home: 'القائمة الرئيسية',
       games: 'قائمة الألعاب',
@@ -459,7 +460,7 @@ export default function App() {
     else if (room.phase === 'setup' && gameName) where = `إعداد ${gameName}`;
     else if (room.phase === 'results' && gameName) where = `نتائج ${gameName}`;
     updateDiscordPresence(session.discordSdk, `يلعب في ${group}`, where, partySize);
-  }, [session?.discordSdk, room?.phase, selectedGame?.id, lang, connectedHumans.length, dockSection, showLeaderboard]);
+  }, [session?.discordSdk, room?.phase, selectedGame?.id, lang, room?.players?.length, dockSection, showLeaderboard]);
 
   const filteredCatalog = useMemo(() => {
     if (!room?.catalog) return [];
