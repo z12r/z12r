@@ -2963,3 +2963,48 @@ button:active:not(:disabled),.game-card:hover,.dock-item:hover,.join-submit:hove
   .category-tabs .tab-btn { font-size: 11px; padding: 7px 6px; white-space: nowrap; }
 }
 
+
+/* ---- 2027-01-02: desktop game cards compact like mobile + tabs never clip ---- */
+/* Category tabs: full label always visible, wrap to a second row instead
+   of squeezing/clipping (mobile + desktop + setup tabs). */
+.tabs-row { flex-wrap: wrap !important; }
+.tab-btn { white-space: nowrap; overflow: visible; text-overflow: clip; flex: 0 1 auto; }
+@media (max-width: 700px) {
+  .tabs-row { flex-wrap: wrap !important; gap: 6px; }
+  .tabs-row .tab-btn {
+    flex: 1 1 auto; min-width: max-content; min-height: 38px;
+    padding: 7px 12px; font-size: 12.5px; white-space: nowrap; overflow: visible;
+  }
+  .setup-mobile-tabs .tab-btn { flex: 1 1 0; white-space: nowrap; overflow: visible; }
+}
+/* Desktop: same compact icon-over-name cards as mobile, more columns.
+   5 columns at 1280px stage width -> 13 games = 5 + 5 + 3, no lonely card. */
+@media (min-width: 701px) {
+  .games-grid {
+    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)) !important;
+    gap: 12px !important;
+  }
+  .games-grid > .game-card,
+  .games-grid > .game-card-featured,
+  .games-grid > .game-card-wide {
+    grid-column: span 1 !important;
+    padding: 12px 10px 10px !important; gap: 4px !important;
+    align-items: center; text-align: center; min-height: 0 !important;
+    cursor: pointer;
+  }
+  .game-card-top { flex-direction: column; align-items: center; justify-content: center; gap: 7px; }
+  .game-card .game-icon-box, .game-card-featured .game-icon-box {
+    width: 42px !important; height: 42px !important; border-radius: 14px;
+  }
+  .game-card .game-badge { font-size: 10.5px; padding: 3px 9px; }
+  .game-card h3, .game-card-featured h3 {
+    font-size: 15px !important; line-height: 1.3; min-height: 38px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .game-card p { display: none !important; }
+  .game-card .game-meta {
+    flex-direction: column; align-items: center; gap: 2px;
+    font-size: 11px; padding-top: 6px; width: 100%;
+  }
+  .game-card .btn-primary { width: 100%; padding: 8px 10px; font-size: 13px; min-height: 38px; }
+}
